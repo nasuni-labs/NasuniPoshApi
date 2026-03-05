@@ -1,0 +1,5 @@
+volume_guid,filer_serial_number,path,mode
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_5,0426ef96-023a-4bed-ac50-5df27f29f818,\Folder,metadata
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_5,0426ef96-023a-4bed-ac50-5df27f29f818,\Folder\Bob,metadata_and_data
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_5,a1b2c3d4-5678-90ab-cdef-a1b2c3d4e5f6,\Projects,metadata
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_5,a1b2c3d4-5678-90ab-cdef-a1b2c3d4e5f6,\Projects\Active,metadata_and_data

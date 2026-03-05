@@ -1,0 +1,5 @@
+volume_guid,path,limit,email,type
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_5,\Folder,1099511627776,,quota
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_5,\Folder\Bob,549755813888,storage-admin@example.com,quota
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_5,\Shared,2199023255552,,quota
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_5,\Projects,5497558138880,alerts@example.com,quota

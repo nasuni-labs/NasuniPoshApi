@@ -1,0 +1,6 @@
+volume_guid,filer_serial_number,name,path,comment,readonly,hostspec,access_mode,perf_mode,sec_options
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_0,0426ef96-023a-4bed-ac50-5df27f29f818,Root,/,Root NFS export with defaults,FALSE,*,root_squash,sync,sys
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_0,0426ef96-023a-4bed-ac50-5df27f29f818,Data,/Data,Data folder export with no_root_squash,FALSE,192.168.1.0/24,no_root_squash,sync,sys
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_0,0426ef96-023a-4bed-ac50-5df27f29f818,ReadOnlyArchive,/Archive,Read-only archive export,TRUE,*,all_squash,sync,sys
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_0,0426ef96-023a-4bed-ac50-5df27f29f818,Shared,/Shared,Async export for specific hosts,FALSE,10.0.0.0/8,root_squash,async,sys
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_0,0426ef96-023a-4bed-ac50-5df27f29f818,Secure,/Secure,Kerberos-secured export,FALSE,*,root_squash,sync,krb5p

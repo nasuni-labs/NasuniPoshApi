@@ -1,0 +1,6 @@
+volume_guid,filer_serial_number,name,path,comment,readonly,browseable,hide_unreadable,fruit_enabled,enable_previous_vers,case_sensitive,enable_snapshot_dirs,mobile,browser_access,agl_oplocks,smb_encrypt,aio_enabled,veto_files
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_5,0426ef96-023a-4bed-ac50-5df27f29f818,Root,\,Root share with desired encryption,FALSE,TRUE,TRUE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,desired,TRUE,
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_5,0426ef96-023a-4bed-ac50-5df27f29f818,Root$,\,Hidden admin root share,FALSE,FALSE,TRUE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,optional,TRUE,
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_5,0426ef96-023a-4bed-ac50-5df27f29f818,Folder,\Folder,Subfolder share with previous versions enabled,FALSE,TRUE,TRUE,FALSE,TRUE,FALSE,FALSE,FALSE,FALSE,FALSE,optional,TRUE,
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_5,0426ef96-023a-4bed-ac50-5df27f29f818,Bob,\Folder\Bob,Required encryption with veto files pattern,FALSE,TRUE,TRUE,FALSE,TRUE,FALSE,FALSE,FALSE,FALSE,FALSE,required,TRUE,~$*
+4ead6f6a-08a9-44cb-a717-f99e9bdaa630_5,0426ef96-023a-4bed-ac50-5df27f29f818,Bob2,\Folder\Bob,Share with mobile and web access enabled,FALSE,TRUE,TRUE,FALSE,TRUE,FALSE,FALSE,TRUE,TRUE,FALSE,required,FALSE,
