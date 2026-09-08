@@ -1,4 +1,4 @@
-function ConvertTo-EncodedPathSegments {
+﻿function ConvertTo-EncodedPathSegments {
 	<#
 	.SYNOPSIS
 		URL-encodes each segment of a forward-slash-delimited path.
@@ -29,7 +29,12 @@ function ConvertTo-EncodedPathSegments {
 	$Segments = $Path.Split('/')
 	$Encoded = ($Segments | ForEach-Object {
 		if ($_.Length -gt 0) {
-			[System.Uri]::EscapeDataString($_)
+			$EncodedSegment = [System.Uri]::EscapeDataString($_)
+			# .NET Framework EscapeDataString leaves RFC 3986
+			# sub-delims "(" and ")" unencoded. PowerShell 7
+			# encodes them. Encode both so path segments match
+			# the API spec on every supported runtime.
+			$EncodedSegment.Replace('(', '%28').Replace(')', '%29')
 		} else {
 			$_
 		}

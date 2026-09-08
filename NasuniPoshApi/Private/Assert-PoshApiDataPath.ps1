@@ -1,4 +1,4 @@
-﻿function Assert-NasuniPoshApiDataPath {
+﻿function Assert-PoshApiDataPath {
 	<#
 	.SYNOPSIS
 		Ensures the module data path directory exists, creating

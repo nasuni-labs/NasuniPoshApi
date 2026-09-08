@@ -1,4 +1,4 @@
-function Remove-NasuniPin {
+﻿function Remove-NasuniPin {
 	<#
 	.SYNOPSIS
 		Removes a metadata or data-and-metadata pin from a Nasuni volume

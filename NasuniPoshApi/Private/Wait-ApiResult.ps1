@@ -1,4 +1,4 @@
-function Wait-ApiResult {
+﻿function Wait-ApiResult {
 	<#
 	.SYNOPSIS
 		Polls the NMC message endpoint until a write is confirmed or times out.

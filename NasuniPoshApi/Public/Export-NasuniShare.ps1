@@ -1,4 +1,4 @@
-function Export-NasuniShare {
+﻿function Export-NasuniShare {
 	<#
 	.SYNOPSIS
 		Exports Nasuni share information to CSV, XLSX, or both
@@ -253,7 +253,7 @@ function Export-NasuniShare {
 
 	try {
 		$ExportStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-		Assert-NasuniPoshApiDataPath
+		Assert-PoshApiDataPath
 
 		if ($Format -eq 'CSV' -or $Format -eq 'All') {
 			$CsvPath = Resolve-ExportPath `
@@ -312,6 +312,7 @@ function Export-NasuniShare {
 		}
 
 		$ExportData = $ShareInfo | ConvertTo-FlatExportObject `
+			-ExpandProperties @('auth') `
 			-PriorityFields @(
 				'name', 'filer_description', 'path', 'comment',
 				'volume_guid', 'filer_serial_number', 'id',

@@ -6,12 +6,12 @@ A PowerShell module that acts as an abstraction layer over the [Nasuni Managemen
 
 - **80+ functions** covering every NMC API resource, from volumes and shares to Global File Lock and antivirus violations
 - **Full create, read, update, and delete (CRUD) lifecycle** (`Get-`, `New-`, `Set-`, `Remove-`) for every resource the API supports
-- **Bulk import and export**: `Import-NasuniShare` reads a comma-separated values (CSV) file and creates hundreds of shares, and `Export-NasuniVolume` writes your entire environment to an Excel workbook (XLSX) with one command
+- **Bulk import and export**: `Import-NasuniShare` reads a CSV and creates or updates shares. `Export-NasuniVolume` writes your environment to Excel (XLSX) with one command
 - **Pipeline integration**: output from `Get-NasuniShare` pipes directly into `Set-NasuniShare` or `Remove-NasuniShare` without manually extracting IDs
 - **Built-in rate limiting**: the module stays within the NMC's rate limits (5 GET/sec, 1 write/sec) so you never have to think about throttling
 - **Profiled timing**: polling intervals for asynchronous operations are tuned from empirical testing to complete as fast as the NMC allows with the fewest possible API calls
 - **Error handling that adapts**: automatic retry on 429 throttling, asynchronous failure detection with diagnostic context, and structured error messages that include the operation, resource identifiers, and root cause
-- **Cached authentication**: credentials are prompted once, encrypted with Data Protection API (DPAPI), and reused transparently across sessions
+- **Cached authentication**: pass `-UserName` to store and reuse a Data Protection API (DPAPI)-encrypted password across sessions; omit `-UserName` and you are prompted on every call
 - **Comprehensive help**: every function has full `Get-Help` documentation with synopsis, description, parameter details, and examples
 
 ## Support statement
@@ -34,20 +34,21 @@ Import-Module .\NasuniPoshApi
 
 The module is loaded and ready to use. To keep it available permanently without repeating these steps, see [Persistent installation](#persistent-installation).
 
-The first time you run a function, you are prompted for your NMC username and password. They are cached automatically using Windows DPAPI encryption and reused across sessions, so you only enter them once.
+Pass `-UserName` on each call so the module can store and retrieve your password. The first time you supply a given username, you are prompted for the password. It is cached with Windows DPAPI encryption. On later calls with the same `-UserName`, the password is retrieved automatically. If you omit `-UserName`, you are prompted for both username and password on every call.
 
 ```powershell
-# Store your NMC hostname in a variable - you will use it everywhere
+# Store your NMC hostname and username - you will use them everywhere
 $nmc = "nmc.example.com"
+$user = "admin"
 
 # List all volumes
-Get-NasuniVolume -NmcHostname $nmc
+Get-NasuniVolume -NmcHostname $nmc -UserName $user
 
 # List all Edge Appliances
-Get-NasuniFiler -NmcHostname $nmc
+Get-NasuniFiler -NmcHostname $nmc -UserName $user
 
 # List shares on a specific volume
-Get-NasuniShare -NmcHostname $nmc -VolumeGuid "abc12345-..."
+Get-NasuniShare -NmcHostname $nmc -UserName $user -VolumeGuid "abc12345-..."
 ```
 
 > **If you are new to PowerShell:** Every command above returns objects, not plain text. You can pipe them into `Format-Table`, `Where-Object`, `Select-Object`, `Export-Csv`, or any other PowerShell command. Try appending `| Format-List` to any `Get-` command to see all available properties, then use `| Format-Table` with the property names you want.
@@ -178,6 +179,14 @@ Prepare a CSV with the required columns and feed it to an `Import-` function:
 Import-NasuniShare -Path ".\new-shares.csv" -NmcHostname $nmc
 ```
 
+You can export, edit in Excel, and import the same file. `Export-NasuniShare` writes seven ACL columns: `authall`, `ro_users`, `rw_users`, `deny_users`, `ro_groups`, `rw_groups`, and `deny_groups`. Multiple identities in one cell are semicolon-separated.
+
+A share or NFS row with non-blank `id`, `volume_guid`, and `filer_serial_number` updates that resource. A row without `id` creates it. Mixed files are valid. Populated `name` and `path` on a share update row are applied when present. Leftover filled group cells are sent if they have a value. Blank permission cells leave that list unchanged. The whole cell `#CLEAR` wipes that list or optional string. Leftover `auth` JSON is not parsed. On a create row a populated `auth` column triggers a warning pointing to the seven flat ACL columns.
+
+A volume row with non-blank `guid` or `volume_guid` is an update. That row must include either `quota` or a complete remote access pair (`remote_access_enabled` and `access_permissions`). Identity-only update rows and half-present remote pairs are per-row errors. Quota and remote-access columns cannot appear on the same row. Name, provider, and protocols on an update row are ignored.
+
+Create rows may include `quota` or remote access columns. Import runs `New-NasuniVolume`, then `Set-NasuniVolume` for that row when those columns are present.
+
 The function validates required columns, converts boolean text ("TRUE"/"FALSE") to native PowerShell booleans, shows progress, and reports per-row success or failure. Sample CSV files are included with the module for every importable resource. If you do not have the sample files, `Import-NasuniShare` and `Import-NasuniVolume` can generate blank templates with all supported column headers:
 
 ```powershell
@@ -217,6 +226,8 @@ $shares = Import-NasuniShare -Path ".\new-shares.csv" -NmcHostname $nmc -PassThr
 ### Previewing and retrying with -Interactive
 
 Add `-Interactive` to open a grid-view window showing every row in the CSV. You can sort, filter, and select which items to submit. Only the rows you select are sent to the API.
+
+`-Interactive` opens a selection window. It works on a normal Windows desktop PowerShell session (Windows PowerShell 5.1 or PowerShell 7 with a desktop). It does not work on Server Core, Nano Server, or headless sessions. If the window cannot open, Import stops with an error. Re-run without `-Interactive` to import without a picker.
 
 ```powershell
 Import-NasuniShare -Path ".\new-shares.csv" -NmcHostname $nmc -Interactive
@@ -302,7 +313,7 @@ Get-Module NasuniPoshApi -ListAvailable
 
 ## Credential management
 
-The module uses token-based authentication against the NMC API. Credentials are cached locally using Windows Data Protection API (DPAPI) encryption. The first time you run a function, you are prompted for your NMC username and password. Enter them once, and they are cached and reused automatically from that point on.
+The module uses token-based authentication against the NMC API. Credentials are cached locally using Windows Data Protection API (DPAPI) encryption. The cache is keyed by username, so you must pass `-UserName` on each call for the module to store or retrieve the password. You can omit `-Password` and let the cache supply it. The first time you use a given username, you are prompted for the password. Later calls with the same `-UserName` reuse the cached password. If you omit `-UserName`, you are prompted for username and password on every call.
 
 If you ever need to clear a saved credential (e.g., after a password change):
 
@@ -314,7 +325,7 @@ Remove-Password -UserName "admin" -ApplicationName "NasuniPoshApi"
 Remove-Password -UserName "alerts@example.com" -ApplicationName "SMTP"
 ```
 
-The next function call will prompt for fresh credentials.
+The next function call with that `-UserName` will prompt for a fresh password.
 
 ## Scheduled reporting
 
@@ -465,6 +476,14 @@ When a write operation fails or times out, the module automatically fetches rece
 - *(Optional)* The [ImportExcel](https://github.com/dfinke/ImportExcel) module for XLSX export support
 
 ## Troubleshooting
+
+### Prompted for credentials on every call
+
+The DPAPI credential cache is keyed by username. Pass `-UserName` so the module can retrieve the stored password without prompting. Omitting `-UserName` prompts for both username and password on every call, even if a password was cached earlier under that account.
+
+```powershell
+Get-NasuniVolume -NmcHostname nmc.example.com -UserName admin
+```
 
 ### "Module not found" errors
 

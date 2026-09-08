@@ -1,4 +1,4 @@
-function Confirm-ResourceAfterExpiry {
+﻿function Confirm-ResourceAfterExpiry {
 	<#
 	.SYNOPSIS
 		Verifies a resource exists after its message expired from the NMC.

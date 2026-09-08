@@ -70,11 +70,8 @@
 
 	# Try response body: "Expected available in N seconds"
 	try {
-		$Body = $null
-		if ($ErrorRecord.ErrorDetails -and
-			$ErrorRecord.ErrorDetails.Message) {
-			$Body = $ErrorRecord.ErrorDetails.Message
-		} elseif ($ErrorRecord.Exception.Response) {
+		$Body = Get-ErrorDetailsMessage $ErrorRecord
+		if (-not $Body -and $ErrorRecord.Exception.Response) {
 			$Stream = $ErrorRecord.Exception.Response.GetResponseStream()
 			if ($Stream) {
 				if ($Stream.CanSeek) { $Stream.Position = 0 }

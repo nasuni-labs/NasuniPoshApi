@@ -1,4 +1,4 @@
-function Get-NasuniCloudCredential {
+﻿function Get-NasuniCloudCredential {
 	<#
 	.SYNOPSIS
 		Retrieves cloud credential information from the Nasuni

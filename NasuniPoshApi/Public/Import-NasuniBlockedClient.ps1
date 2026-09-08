@@ -1,4 +1,4 @@
-function Import-NasuniBlockedClient {
+﻿function Import-NasuniBlockedClient {
 	<#
 	.SYNOPSIS
 		Imports a CSV file to bulk-block client IP addresses on
@@ -31,7 +31,13 @@ function Import-NasuniBlockedClient {
 
 	.PARAMETER Interactive
 		Presents an Out-GridView dialog so you can select which
-		rows to process before submission.
+		rows to process before submission. Requires the Out-GridView
+		cmdlet in an interactive Windows desktop PowerShell session
+		(Windows PowerShell 5.1 or PowerShell 7 on Windows Desktop).
+		Server Core, Nano Server, and headless sessions are not
+		supported. If Out-GridView is missing, the command stops with a
+		terminating error. Re-run without -Interactive to import without
+		a picker.
 
 	.PARAMETER Verify
 		Polls the message endpoint for each imported item until confirmed
@@ -176,11 +182,13 @@ function Import-NasuniBlockedClient {
 		}
 
 		if ($Interactive) {
+			Assert-ImportInteractiveSupport -Cmdlet $PSCmdlet
 			$NewItems = $NewItems |
 				Out-GridView `
 					-Title "Import-NasuniBlockedClient: Select Clients to Block" `
 					-OutputMode Multiple
-			$NewItems | Format-Table
+			Write-ImportInteractiveSelection -SelectedRows @($NewItems) `
+				-Count (@($NewItems).Count) -Label 'blocked client'
 		}
 
 		$Counter = 0
@@ -214,6 +222,7 @@ function Import-NasuniBlockedClient {
 				Password             = $Password
 				Verify               = $Verify
 				VerifyTimeoutSeconds = $VerifyTimeoutSeconds
+				ErrorAction          = 'Stop'
 			}
 			$AllParams = $Parameters + $NewClientParams
 

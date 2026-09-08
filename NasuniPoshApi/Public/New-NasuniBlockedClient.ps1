@@ -1,4 +1,4 @@
-function New-NasuniBlockedClient {
+﻿function New-NasuniBlockedClient {
 	<#
 	.SYNOPSIS
 		Blocks a client IP address on a Nasuni Edge Appliance via

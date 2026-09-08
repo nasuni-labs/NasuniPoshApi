@@ -1,4 +1,4 @@
-function Export-NasuniAutoCache {
+﻿function Export-NasuniAutoCache {
 	<#
 	.SYNOPSIS
 		Exports Nasuni auto-cache folder information to CSV, XLSX, or
@@ -212,7 +212,7 @@ function Export-NasuniAutoCache {
 
 	try {
 		$ExportStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-		Assert-NasuniPoshApiDataPath
+		Assert-PoshApiDataPath
 
 		if ($Format -eq 'CSV' -or $Format -eq 'All') {
 			$CsvPath = Resolve-ExportPath `

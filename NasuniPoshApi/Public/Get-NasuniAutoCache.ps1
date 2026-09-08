@@ -1,4 +1,4 @@
-function Get-NasuniAutoCache {
+﻿function Get-NasuniAutoCache {
 	<#
 	.SYNOPSIS
 		Retrieves auto-cache folder configuration from the Nasuni Management Console.

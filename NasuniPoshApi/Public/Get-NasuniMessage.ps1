@@ -1,4 +1,4 @@
-function Get-NasuniMessage {
+﻿function Get-NasuniMessage {
 	<#
 	.SYNOPSIS
 		Retrieves messages from the Nasuni Management Console

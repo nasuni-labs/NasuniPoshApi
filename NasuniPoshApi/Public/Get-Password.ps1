@@ -54,6 +54,8 @@
 
 	.LINK
 		Remove-Password
+	.LINK
+		Set-Password
 	#>
 	[CmdletBinding(DefaultParameterSetName = 'Default')]
 	param (

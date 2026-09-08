@@ -1,4 +1,4 @@
-function Get-NasuniPathInfo {
+﻿function Get-NasuniPathInfo {
 	<#
 	.SYNOPSIS
 		Retrieves folder path information and statistics from a Nasuni

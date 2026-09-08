@@ -1,4 +1,4 @@
-function Export-AsExcel {
+﻿function Export-AsExcel {
 	<#
 	.SYNOPSIS
 		Exports objects to an Excel (.xlsx) file via the ImportExcel

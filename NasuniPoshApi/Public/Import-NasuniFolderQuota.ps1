@@ -1,4 +1,4 @@
-function Import-NasuniFolderQuota {
+﻿function Import-NasuniFolderQuota {
 	<#
 	.SYNOPSIS
 		Imports a CSV file to bulk-create folder quotas in a Nasuni Management Console.
@@ -26,7 +26,12 @@ function Import-NasuniFolderQuota {
 
 	.PARAMETER Interactive
 		Presents an Out-GridView dialog so you can select which quotas to create
-		before submission.
+		before submission. Requires the Out-GridView cmdlet in an
+		interactive Windows desktop PowerShell session (Windows PowerShell
+		5.1 or PowerShell 7 on Windows Desktop). Server Core, Nano Server,
+		and headless sessions are not supported. If Out-GridView is missing,
+		the command stops with a terminating error. Re-run without
+		-Interactive to import without a picker.
 
 	.PARAMETER PassThru
 		Returns the newly created folder quota object for each row.
@@ -165,9 +170,11 @@ function Import-NasuniFolderQuota {
 		}
 
 		if ($Interactive) {
+			Assert-ImportInteractiveSupport -Cmdlet $PSCmdlet
 			$NewQuotas = $NewQuotas |
 				Out-GridView -Title "Import-NasuniFolderQuota: Select Quotas to Create" -OutputMode Multiple
-			$NewQuotas | Format-Table
+			Write-ImportInteractiveSelection -SelectedRows @($NewQuotas) `
+				-Count (@($NewQuotas).Count) -Label 'folder quota'
 		}
 
 		$Counter = 0
@@ -200,6 +207,7 @@ function Import-NasuniFolderQuota {
 				PassThru             = $PassThru
 				Verify               = $Verify
 				VerifyTimeoutSeconds = $VerifyTimeoutSeconds
+				ErrorAction          = 'Stop'
 			}
 			$AllParams = $Parameters + $NewQuotaParams
 

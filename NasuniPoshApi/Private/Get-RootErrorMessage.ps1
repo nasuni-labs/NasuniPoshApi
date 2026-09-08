@@ -12,9 +12,19 @@
 
 		Information stripped during unwrapping is emitted via
 		Write-Debug so it remains visible during -Debug sessions.
+		HTML response bodies (NEA filer UI or other HTML pages)
+		are replaced with a message that the host did not
+		respond as a Nasuni Management Console (NMC). The
+		message asks the caller to verify the host is a valid
+		NMC. A Nasuni Edge Appliance (NEA) is not valid for
+		that operation.
 
 	.PARAMETER Exception
 		The exception object or error record to process.
+
+	.PARAMETER ApiType
+		NMC or DataAPI. Selects HTML-host replacement wording.
+		When omitted, NMC wording is used.
 
 	.EXAMPLE
 		Get-RootErrorMessage $_
@@ -27,6 +37,9 @@
 	.NOTES
 		The wrapper pattern list covers the standardized format
 		("X failed (context): error") and .NET framework wrappers.
+		HTML body text is omitted from Write-Debug on purpose
+		so filer UI pages are not dumped into debug output.
+		Only the omitted body length is logged.
 
 	.LINK
 		Format-ErrorMessage
@@ -34,7 +47,10 @@
 	[CmdletBinding()]
 	param (
 		[Parameter(Position = 1, Mandatory = $true)]
-		$Exception
+		$Exception,
+
+		[Parameter(Position = 2)]
+		[string]$ApiType
 	)
 
 	$FnName = $MyInvocation.MyCommand.Name
@@ -57,6 +73,18 @@
 			$null = $ExceptionMessages.Add($TempException.Message)
 		}
 		$TempException = $TempException.InnerException
+	}
+
+	$HtmlReplacement = Get-HtmlHostErrorMessage $ApiType
+	foreach ($Msg in $ExceptionMessages) {
+		if (Test-HtmlResponseBody $Msg) {
+			# Intentional: log length only, not HTML body text.
+			Write-Debug (
+				"${FnName}: Replacing HTML exception " +
+				"message (length $($Msg.Length))."
+			)
+			return $HtmlReplacement
+		}
 	}
 
 	#endregion
@@ -211,7 +239,18 @@
 
 	#region Return result
 
+	if (Test-HtmlResponseBody $CurrentMessage) {
+		Write-Debug (
+			"${FnName}: Replacing HTML root message " +
+			"(length $($CurrentMessage.Length))."
+		)
+		return $HtmlReplacement
+	}
+
 	if ($ApiFailureMessage) {
+		if (Test-HtmlResponseBody $ApiFailureMessage) {
+			return $HtmlReplacement
+		}
 		return (
 			"$CurrentMessage " +
 			"(API Message: '$ApiFailureMessage')"

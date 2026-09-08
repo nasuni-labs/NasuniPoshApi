@@ -209,7 +209,7 @@
 
 	try {
 		$ExportStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-		Assert-NasuniPoshApiDataPath
+		Assert-PoshApiDataPath
 
 		if ($Format -eq 'CSV' -or $Format -eq 'All') {
 			$CsvPath = Resolve-ExportPath `

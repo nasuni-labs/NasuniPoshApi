@@ -1,4 +1,4 @@
-function Set-NasuniGlobalFileLock {
+﻿function Set-NasuniGlobalFileLock {
 	<#
 	.SYNOPSIS
 		Enables or changes Global File Lock (GFL) mode on a folder

@@ -1,4 +1,4 @@
-function Export-NasuniVolume {
+﻿function Export-NasuniVolume {
 	<#
 	.SYNOPSIS
 		Exports Nasuni volume information to CSV, XLSX, or both
@@ -246,7 +246,7 @@ function Export-NasuniVolume {
 
 	try {
 		$ExportStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-		Assert-NasuniPoshApiDataPath
+		Assert-PoshApiDataPath
 
 		if ($Format -eq 'CSV' -or $Format -eq 'All') {
 			$CsvPath = Resolve-ExportPath `

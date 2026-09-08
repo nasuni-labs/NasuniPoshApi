@@ -1,4 +1,4 @@
-function Write-Debug {
+﻿function Write-Debug {
 	<#
 	.SYNOPSIS
 		Module-scoped proxy for Write-Debug that works around the

@@ -13,7 +13,7 @@
 RootModule = 'NasuniPoshApi.psm1'
 
 # Version number of this module.
-ModuleVersion = '2026.02.27'
+ModuleVersion = '2026.09.02'
 
 # Supported PSEditions
 # CompatiblePSEditions = @()
@@ -106,7 +106,7 @@ FunctionsToExport = 'Get-NasuniShare', 'Get-NasuniVolume', 'Get-NasuniFiler',
                'Clear-NasuniPoshApiTokenCache', 'Get-NasuniApiHeader',
                'Set-NasuniPoshApiDataPath',
                'Get-NasuniPoshApiDataPath', 'Get-Password',
-               'Remove-Password', 'Invoke-NasuniRestMethod',
+               'Remove-Password', 'Set-Password', 'Invoke-NasuniRestMethod',
                'Format-ErrorMessage', 'Send-NasuniMailMessage',
                'Get-NasuniVolumeReport', 'Export-NasuniVolumeReport',
                'Set-NasuniPoshApiCacheExpiration', 'Get-NasuniPoshApiCacheExpiration',

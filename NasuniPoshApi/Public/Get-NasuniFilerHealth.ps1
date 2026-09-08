@@ -1,4 +1,4 @@
-function Get-NasuniFilerHealth {
+﻿function Get-NasuniFilerHealth {
 	<#
 	.SYNOPSIS
 		Retrieves Edge Appliance health information from the

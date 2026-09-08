@@ -1,4 +1,4 @@
-function Set-NasuniCloudCredential {
+﻿function Set-NasuniCloudCredential {
 	<#
 	.SYNOPSIS
 		Updates properties of a Nasuni cloud credential on a

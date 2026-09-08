@@ -1,4 +1,4 @@
-﻿function Test-NasuniVolumePath {
+﻿function Test-VolumePath {
 	<#
 	.SYNOPSIS
 		Tests whether a folder path exists on a Nasuni volume.

@@ -1,4 +1,4 @@
-function Export-NasuniFilerHealth {
+﻿function Export-NasuniFilerHealth {
 	<#
 	.SYNOPSIS
 		Exports Nasuni Edge Appliance (NEA) health information to CSV, XLSX, or
@@ -223,7 +223,7 @@ function Export-NasuniFilerHealth {
 
 	try {
 		$ExportStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-		Assert-NasuniPoshApiDataPath
+		Assert-PoshApiDataPath
 
 		if ($Format -eq 'CSV' -or $Format -eq 'All') {
 			$CsvPath = Resolve-ExportPath `

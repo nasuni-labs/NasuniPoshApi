@@ -1,4 +1,4 @@
-function Remove-NasuniAntivirusViolation {
+﻿function Remove-NasuniAntivirusViolation {
 	<#
 	.SYNOPSIS
 		Removes or ignores an antivirus violation on a Nasuni

@@ -1,4 +1,4 @@
-function Get-NasuniNotification {
+﻿function Get-NasuniNotification {
 	<#
 	.SYNOPSIS
 		Retrieves notifications from the Nasuni Management Console

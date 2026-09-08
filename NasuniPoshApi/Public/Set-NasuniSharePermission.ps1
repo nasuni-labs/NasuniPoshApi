@@ -1,4 +1,4 @@
-function Set-NasuniSharePermission {
+﻿function Set-NasuniSharePermission {
 	<#
 	.SYNOPSIS
 		Sets read-only and read-write user and group permissions
@@ -16,8 +16,12 @@ function Set-NasuniSharePermission {
 
 		Pipe share objects from Get-NasuniShare to populate the
 		VolumeGuid, FilerSerialNumber, and Id parameters
-		automatically. Use -PassThru to return the updated share
-		object for further pipeline processing.
+		automatically. Import-Csv rows with those columns also
+		pipe in. Semicolon-separated identity lists split into
+		arrays. Blank list cells are omitted and do not imply
+		authall false. Omitting AuthAll when a converted list is
+		present causes Set-NasuniShare to send authall false.
+		Use -PassThru to return the updated share object.
 
 	.PARAMETER UserName
 		NMC API username. If omitted you will be prompted
@@ -49,6 +53,11 @@ function Set-NasuniSharePermission {
 		Authenticate All access. Do not combine with ROUsers,
 		ROGroups, RWUsers, or RWGroups. Accepts string Boolean
 		input ("TRUE"/"FALSE") for pipeline compatibility.
+		Omitted or blank values are not sent. When any identity
+		list is set and AuthAll is omitted, Set-NasuniShare sends
+		authall false so the lists take effect. Blank list cells
+		are omitted and do not imply authall false; only a
+		converted list (including #CLEAR) does.
 
 	.PARAMETER ROUsers
 		One or more users to grant read-only access
@@ -65,6 +74,14 @@ function Set-NasuniSharePermission {
 	.PARAMETER RWGroups
 		One or more groups to grant read-write access
 		(e.g. "DOMAIN\Administrators").
+
+	.PARAMETER DenyUsers
+		One or more users to deny access (e.g. "DOMAIN\User1").
+		Accepts a semicolon-delimited string from CSV.
+
+	.PARAMETER DenyGroups
+		One or more groups to deny access (e.g. "DOMAIN\Users").
+		Accepts a semicolon-delimited string from CSV.
 
 	.PARAMETER AioEnabled
 		Enables Asynchronous I/O for concurrent read/write access
@@ -119,7 +136,7 @@ function Set-NasuniSharePermission {
 			Where-Object Name -EQ "Root$" |
 			Set-NasuniSharePermission `
 				-NmcHostname nmc.example.com `
-				-UserName admin -AuthAll
+				-UserName admin -AuthAll 'true'
 
 		Set the "Root$" share to Authenticate All mode.
 
@@ -160,7 +177,7 @@ function Set-NasuniSharePermission {
 		[int]$Id,
 
 		[Parameter(ValueFromPipelineByPropertyName = $true)]
-		[string]$AuthAll = $false,
+		[string]$AuthAll,
 
 		[Parameter(ValueFromPipelineByPropertyName = $true)]
 		[Alias('ro_users')]
@@ -177,6 +194,14 @@ function Set-NasuniSharePermission {
 		[Parameter(ValueFromPipelineByPropertyName = $true)]
 		[Alias('rw_groups')]
 		[string[]]$RWGroups,
+
+		[Parameter(ValueFromPipelineByPropertyName = $true)]
+		[Alias('deny_users')]
+		[string[]]$DenyUsers,
+
+		[Parameter(ValueFromPipelineByPropertyName = $true)]
+		[Alias('deny_groups')]
+		[string[]]$DenyGroups,
 
 		[Parameter(ValueFromPipelineByPropertyName = $true)]
 		[Alias('aio_enabled')]
@@ -221,14 +246,47 @@ function Set-NasuniSharePermission {
 
 		$ForwardParams = @(
 			'AuthAll', 'ROUsers', 'ROGroups',
-			'RWUsers', 'RWGroups',
+			'RWUsers', 'RWGroups', 'DenyUsers', 'DenyGroups',
 			'AioEnabled', 'AglOplocks', 'VetoFiles'
 		)
 
+		$listNames = @{
+			ROUsers    = $true
+			ROGroups   = $true
+			RWUsers    = $true
+			RWGroups   = $true
+			DenyUsers  = $true
+			DenyGroups = $true
+		}
+
 		foreach ($Name in $ForwardParams) {
-			if ($PSBoundParameters.ContainsKey($Name)) {
-				$Params[$Name] = $PSBoundParameters[$Name]
+			if (-not $PSBoundParameters.ContainsKey($Name)) {
+				continue
 			}
+			$Value = $PSBoundParameters[$Name]
+			if ($listNames.ContainsKey($Name)) {
+				$Converted = ConvertFrom-DelimitedList $Value
+				if ($null -eq $Converted) {
+					continue
+				}
+				$Params[$Name] = $Converted
+				continue
+			}
+			if ($Name -eq 'AuthAll') {
+				if ([string]::IsNullOrWhiteSpace([string]$Value)) {
+					continue
+				}
+				if (Test-ClearSentinel $Value) {
+					throw "Cannot use #CLEAR on AuthAll."
+				}
+			}
+			$Params[$Name] = $Value
+		}
+
+		if (-not $PSCmdlet.ShouldProcess(
+			"share $Id on volume $VolumeGuid",
+			"Set permissions")) {
+			return
 		}
 
 		Set-NasuniShare @Params

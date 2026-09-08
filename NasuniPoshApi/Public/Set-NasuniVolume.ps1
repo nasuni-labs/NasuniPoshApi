@@ -1,4 +1,4 @@
-function Set-NasuniVolume {
+﻿function Set-NasuniVolume {
 	<#
 	.SYNOPSIS
 		Updates properties of an existing Nasuni volume via the

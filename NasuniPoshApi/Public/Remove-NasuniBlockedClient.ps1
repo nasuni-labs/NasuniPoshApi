@@ -1,4 +1,4 @@
-function Remove-NasuniBlockedClient {
+﻿function Remove-NasuniBlockedClient {
 	<#
 	.SYNOPSIS
 		Unblocks a client IP address on a Nasuni Edge Appliance

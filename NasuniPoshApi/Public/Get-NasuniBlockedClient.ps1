@@ -1,4 +1,4 @@
-function Get-NasuniBlockedClient {
+﻿function Get-NasuniBlockedClient {
 	<#
 	.SYNOPSIS
 		Retrieves blocked client information from the Nasuni

@@ -1,4 +1,4 @@
-function Get-NasuniShare {
+﻿function Get-NasuniShare {
 	<#
 	.SYNOPSIS
 		Retrieves SMB share information from the Nasuni Management
@@ -168,6 +168,8 @@ function Get-NasuniShare {
 	} else { '' }
 
 	try {
+		if ($NmcHostname) { $NmcHostname = $NmcHostname.Trim() }
+
 		$VolumeGuidOption = $null
 		$FilerOption = $null
 

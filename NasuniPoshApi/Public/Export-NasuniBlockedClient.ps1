@@ -1,4 +1,4 @@
-function Export-NasuniBlockedClient {
+﻿function Export-NasuniBlockedClient {
 	<#
 	.SYNOPSIS
 		Exports Nasuni blocked client information to CSV, XLSX, or
@@ -222,7 +222,7 @@ function Export-NasuniBlockedClient {
 
 	try {
 		$ExportStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-		Assert-NasuniPoshApiDataPath
+		Assert-PoshApiDataPath
 
 		if ($Format -eq 'CSV' -or $Format -eq 'All') {
 			$CsvPath = Resolve-ExportPath `

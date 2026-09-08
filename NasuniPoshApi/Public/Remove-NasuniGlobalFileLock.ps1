@@ -1,4 +1,4 @@
-function Remove-NasuniGlobalFileLock {
+﻿function Remove-NasuniGlobalFileLock {
 	<#
 	.SYNOPSIS
 		Disables Global File Lock (GFL) on a folder path via the

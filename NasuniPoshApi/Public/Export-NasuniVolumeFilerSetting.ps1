@@ -1,4 +1,4 @@
-function Export-NasuniVolumeFilerSetting {
+﻿function Export-NasuniVolumeFilerSetting {
 	<#
 	.SYNOPSIS
 		Exports Nasuni volume-NEA settings to CSV, XLSX, or both
@@ -230,7 +230,7 @@ function Export-NasuniVolumeFilerSetting {
 
 	try {
 		$ExportStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-		Assert-NasuniPoshApiDataPath
+		Assert-PoshApiDataPath
 
 		if ($Format -eq 'CSV' -or $Format -eq 'All') {
 			$CsvPath = Resolve-ExportPath `

@@ -1,4 +1,4 @@
-function Set-NasuniVolumeFilerSetting {
+﻿function Set-NasuniVolumeFilerSetting {
 	<#
 	.SYNOPSIS
 		Updates volume-NEA settings (including auditing) via the

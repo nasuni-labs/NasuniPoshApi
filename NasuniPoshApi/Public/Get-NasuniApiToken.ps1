@@ -1,4 +1,4 @@
-function Get-NasuniApiToken {
+﻿function Get-NasuniApiToken {
 	<#
 	.SYNOPSIS
 		Retrieves or creates an authentication token for the Nasuni API.
@@ -80,6 +80,20 @@ function Get-NasuniApiToken {
 	)
 	
 	try {
+		if ($Hostname) { $Hostname = $Hostname.Trim() }
+
+		if (-not (Test-Hostname $Hostname)) {
+			$ErrorMessage = Format-ErrorMessage `
+				-Action "Get token" `
+				-Context @{
+					host   = $Hostname
+					type   = $Type
+					reason = $script:ModuleConstants.InvalidHostnameReason
+				}
+			Write-Error $ErrorMessage
+			return
+		}
+
 		if (-not (Test-Path variable:script:ApiTokenList) -or
 			$null -eq $script:ApiTokenList) {
 			Write-Debug (

@@ -1,4 +1,4 @@
-function Set-NasuniPin {
+﻿function Set-NasuniPin {
 	<#
 	.SYNOPSIS
 		Configures metadata or data-and-metadata pinning for a Nasuni volume

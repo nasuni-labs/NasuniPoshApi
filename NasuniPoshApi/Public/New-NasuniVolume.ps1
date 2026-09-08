@@ -1,4 +1,4 @@
-function New-NasuniVolume {
+﻿function New-NasuniVolume {
 	<#
 	.SYNOPSIS
 		Creates a new volume on a Nasuni Edge Appliance via the NMC API.

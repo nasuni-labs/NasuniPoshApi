@@ -1,23 +1,28 @@
-function Import-NasuniShare {
+﻿function Import-NasuniShare {
 	<#
 	.SYNOPSIS
-		Imports a CSV file to bulk-create SMB shares in a Nasuni Management Console.
+		Imports a CSV file to bulk-create or update SMB shares.
 
 	.DESCRIPTION
-		Reads a CSV file and creates one Nasuni share per row by calling New-NasuniShare.
-		Boolean text values such as "TRUE" and "FALSE" are converted to native PowerShell
-		booleans before submission, so it is recommended to use Import-NasuniShare rather
-		than piping Import-Csv directly to New-NasuniShare. A sample Import-NasuniShare.csv
-		file is included with NasuniPoshApi.
+		Reads a CSV file and processes one row at a time. A row with
+		non-blank id, volume_guid, and filer_serial_number calls
+		Set-NasuniShare. Any other complete create row calls
+		New-NasuniShare. A populated id without volume_guid or
+		filer_serial_number is a per-row error. Permission lists use semicolon-separated cells (authall,
+		ro_users, rw_users, deny_users, ro_groups, rw_groups,
+		deny_groups). A blank permission cell is omitted. The whole
+		cell #CLEAR wipes that list or optional string.
 
 		Use -GenerateTemplate to create a blank CSV with the correct column headers
 		instead of importing data.
 
 	.PARAMETER Path
-		Path to the CSV file. When importing, this is the input file. Required
-		columns: volume_guid, filer_serial_number, name, path. See the sample
-		CSV for optional columns. When used with -GenerateTemplate, this is
-		the output path for the new template file.
+		Path to the CSV file. When importing, this is the input file.
+		Create rows require volume_guid (or guid), filer_serial_number,
+		name, and path. Update rows require id, volume_guid, and
+		filer_serial_number. See the sample CSV for optional columns.
+		When used with -GenerateTemplate, this is the output path
+		for the new template file.
 
 	.PARAMETER GenerateTemplate
 		Creates a blank CSV template at the specified -Path with all supported
@@ -38,12 +43,19 @@ function Import-NasuniShare {
 		API call.
 
 	.PARAMETER Interactive
-		Presents an Out-GridView dialog so you can select which shares to create
-		before submission.
+		Presents an Out-GridView dialog so you can select which shares
+		to create or update before submission. Requires the Out-GridView
+		cmdlet in an interactive Windows desktop PowerShell session
+		(Windows PowerShell 5.1 or PowerShell 7 on Windows Desktop).
+		Server Core, Nano Server, and headless sessions are not
+		supported. If Out-GridView is missing, the command stops with a
+		terminating error. Re-run without -Interactive to import without
+		a picker.
 
 	.PARAMETER PassThru
-		Returns the newly created share object for each row. Adds a follow-up
-		API GET request per share, so expect a slight performance impact.
+		Returns the share object for each imported row after the
+		operation completes. Adds a follow-up API GET request per
+		share, so expect a slight performance impact.
 
 	.PARAMETER ValidatePath
 		Checks whether each share's path exists on the volume before creating
@@ -73,13 +85,13 @@ function Import-NasuniShare {
 	.EXAMPLE
 		Import-NasuniShare -Path ".\Import-NasuniShare.csv" -NmcHostname nmc.example.com -UserName admin
 
-		Creates all shares defined in the CSV on the specified NMC.
+		Creates or updates shares defined in the CSV on the specified NMC.
 
 	.EXAMPLE
 		Import-NasuniShare -Path "$env:USERPROFILE\Desktop\Import-NasuniShare.csv" `
 			-NmcHostname nmc.example.com -UserName admin -Interactive -PassThru
 
-		Opens a grid-view picker and returns each created share object.
+		Opens a grid-view picker and returns each imported share object.
 
 	.EXAMPLE
 		Import-NasuniShare -Path ".\Import-NasuniShare.csv" `
@@ -88,7 +100,8 @@ function Import-NasuniShare {
 		Prompts for Abort/Ignore on each failed share.
 
 	.OUTPUTS
-		PSCustomObject. When -PassThru is specified, outputs each newly created share.
+		None. When -PassThru is specified, outputs each created or
+		updated share object after the operation completes.
 
 	.NOTES
 		The sample CSV uses snake_case column names (volume_guid, filer_serial_number)
@@ -139,11 +152,13 @@ function Import-NasuniShare {
 
 	if ($GenerateTemplate) {
 		$Headers = @(
-			"volume_guid", "filer_serial_number", "name", "path", "comment",
-			"readonly", "browseable", "hide_unreadable", "fruit_enabled",
-			"enable_previous_vers", "case_sensitive", "enable_snapshot_dirs",
-			"mobile", "browser_access", "agl_oplocks", "smb_encrypt",
-			"aio_enabled", "veto_files"
+			"id", "volume_guid", "filer_serial_number", "name", "path",
+			"comment", "readonly", "browseable", "hide_unreadable",
+			"fruit_enabled", "enable_previous_vers", "case_sensitive",
+			"enable_snapshot_dirs", "mobile", "browser_access",
+			"agl_oplocks", "smb_encrypt", "aio_enabled", "veto_files",
+			"authall", "ro_users", "rw_users", "deny_users",
+			"ro_groups", "rw_groups", "deny_groups"
 		) -join ","
 
 		if ($PSCmdlet.ShouldProcess($Path, "Generate template CSV")) {
@@ -160,110 +175,120 @@ function Import-NasuniShare {
 		$Password = Resolve-PasswordString -UserName $UserName
 	}
 
-	$RequiredFields = "volume_guid", "filer_serial_number", "name", "path"
-	$BooleanFields = "browseable", "readonly", "hide_unreadable", "fruit_enabled",
-		"enable_previous_vers", "case_sensitive", "enable_snapshot_dirs", "mobile",
-		"browser_access", "agl_oplocks", "aio_enabled", "shared_links_enabled",
-		"link_force_password", "link_allow_rw"
-
 	$ProgressStarted = $false
 
 	try {
 		$ShareList = Import-Csv $Path
-		$ImportedFields = ($ShareList | Get-Member -MemberType NoteProperty).Name
-
-		$ImportedFieldsHash = @{}
-		foreach ($Field in $ImportedFields) {
-			$ImportedFieldsHash[$Field] = $true
-		}
-
-		$BooleanFieldsHash = @{}
-		foreach ($Field in $BooleanFields) {
-			$BooleanFieldsHash[$Field] = $true
-		}
-
-		$MissingFields = New-Object System.Collections.Generic.List[string]
-
-		foreach ($Field in $RequiredFields) {
-			if (-not $ImportedFieldsHash.ContainsKey($Field)) {
-				$null = $MissingFields.Add($Field)
-			}
-		}
-
-		if ($MissingFields.Count -gt 0) {
-			$ErrorMsg = Format-ErrorMessage `
-				-Action "Import share" `
-				-Context @{
-					path   = $Path
-					reason = "Missing fields: $($MissingFields -join ', ')"
-				}
-			Write-Error $ErrorMsg
+		if (-not $ShareList) {
 			return
 		}
+		$ShareList = @($ShareList)
 
-		# Normalize all boolean values from the CSV to $true or $false
-		$ImportedBooleanFields = $ImportedFields | Where-Object { $BooleanFieldsHash.ContainsKey($_) }
+		$ResolvedRows = New-Object System.Collections.Generic.List[PSCustomObject]
+		$CreateCount = 0
+		$UpdateCount = 0
+		$OmittedNames = New-Object System.Collections.Generic.List[string]
+		$CreateIgnored = New-Object System.Collections.Generic.List[string]
 
+		$RowNumber = 0
 		foreach ($Share in $ShareList) {
-			foreach ($Field in $RequiredFields) {
-				if ([string]($Share.$Field).Trim() -eq "") {
-					$ErrorMsg = Format-ErrorMessage `
-						-Action "Import share" `
-						-Context @{
-							path   = $Path
-							reason = "Required field '$Field' is blank"
-						}
-					Write-Error $ErrorMsg
-					return
-				}
-			}
-			foreach ($Field in $ImportedBooleanFields) {
-				if ([string]($Share.$Field).Trim() -ne "") {
-					$Share.$Field = Convert-StringToBoolean $Share.$Field
-					if ($Share.$Field -ne $true -and $Share.$Field -ne $false) {
-						$ErrorMsg = Format-ErrorMessage `
-							-Action "Import share" `
-							-Context @{
-								path   = $Path
-								reason = "Value '$($Share.$Field)' for field '$Field' is not a valid boolean"
-							}
-						Write-Error $ErrorMsg
-						return
+			$RowNumber++
+			$Resolved = Resolve-ImportRow -Resource Share -Row $Share
+			if ($Resolved.Mode -eq 'Error') {
+				$ErrorMsg = Format-ErrorMessage `
+					-Action "Import share" `
+					-Context @{
+						path   = $Path
+						row    = $RowNumber
+						reason = $Resolved.ErrorReason
 					}
+				Write-Error $ErrorMsg
+				continue
+			}
+			if ($Resolved.Mode -eq 'Create') {
+				$CreateCount++
+				# Legacy workbook compatibility: pre-flatten exports carried
+				# a JSON auth blob. Import never parses it. This warning
+				# exists so create rows in mixed old/new workbooks do not
+				# silently skip ACLs. A future release may remove it once
+				# bulletin sunset allows assuming flat columns only.
+				if ($null -ne (Get-CsvCell -Row $Share -Name 'auth')) {
+					$CreateIgnored.Add('auth')
+				}
+			} else {
+				$UpdateCount++
+				foreach ($Name in @($Resolved.Omitted)) {
+					$OmittedNames.Add($Name)
 				}
 			}
+			$null = $ResolvedRows.Add(
+				(New-Object PSObject -Property @{
+					Row      = $Share
+					Resolved = $Resolved
+					Number   = $RowNumber
+				})
+			)
 		}
 
-		$NewShares = New-Object System.Collections.Generic.List[PSCustomObject]
-
-		foreach ($Share in $ShareList) {
-			$Parameters = [PSCustomObject]@{}
-
-			foreach ($Field in $Share.PSObject.Properties) {
-				if ("$($Field.Value)".Trim() -ne "") {
-					$Parameters | Add-Member -NotePropertyName $Field.Name -NotePropertyValue $Field.Value
-				}
+		if ($UpdateCount -gt 0 -or $OmittedNames.Count -gt 0) {
+			$DistinctOmitted = @($OmittedNames | Select-Object -Unique)
+			$OmitText = if ($DistinctOmitted.Count -gt 0) {
+				" Update rows omitted populated columns: " +
+				($DistinctOmitted -join ', ') + "."
+			} else {
+				""
 			}
-
-			$null = $NewShares.Add($Parameters)
+			Write-Warning (
+				"Import classified $CreateCount create row(s) and " +
+				"$UpdateCount update row(s).$OmitText"
+			)
 		}
 
+		if ($CreateIgnored.Count -gt 0) {
+			$DistinctCreateIgnored = @($CreateIgnored | Select-Object -Unique)
+			Write-Warning (
+				"Create row(s) ignored populated column: " +
+				($DistinctCreateIgnored -join ', ') + ". " +
+				"Use the flat ACL columns (authall, ro_users, " +
+				"rw_users, deny_users, ro_groups, rw_groups, " +
+				"deny_groups) instead of a JSON auth cell."
+			)
+		}
+
+		$WorkItems = $ResolvedRows
 		if ($Interactive) {
-			$NewShares = $NewShares |
-				Out-GridView -Title "Import-NasuniShare: Select Shares to Create" -OutputMode Multiple
-			$NewShares | Format-Table
+			Assert-ImportInteractiveSupport -Cmdlet $PSCmdlet
+			$PickerIndex = 0
+			$Picker = foreach ($Item in $ResolvedRows) {
+				$Item.Row | Add-Member -NotePropertyName '_import_mode' `
+					-NotePropertyValue $Item.Resolved.Mode -Force
+				$Item.Row | Add-Member -NotePropertyName '_import_row_index' `
+					-NotePropertyValue $PickerIndex -PassThru -Force
+				$PickerIndex++
+			}
+			$Selected = $Picker |
+				Out-GridView -Title "Import-NasuniShare: Select rows" `
+				-OutputMode Multiple
+			$WorkItems = Select-ImportWorkItems `
+				-ResolvedRows $ResolvedRows -Selected $Selected
 		}
 
 		$Counter = 0
 		$SuccessCount = 0
 		$FailedCount = 0
-		$TotalCount = ($NewShares | Measure-Object).Count
+		$TotalCount = ($WorkItems | Measure-Object).Count
 
-		foreach ($Share in $NewShares) {
+		foreach ($Item in $WorkItems) {
 			$Counter++
+			$Share = $Item.Row
+			$Resolved = $Item.Resolved
+			$IsUpdate = $Resolved.Mode -eq 'Update'
+			$Verb = if ($IsUpdate) { 'Update' } else { 'Create' }
 
-			$PercentComplete = ($Counter / $TotalCount) * 100
-			$ActivityMessage = "Creating '$($Share.name)'"
+			$PercentComplete = if ($TotalCount -gt 0) {
+				($Counter / $TotalCount) * 100
+			} else { 0 }
+			$ActivityMessage = "$Verb '$($Share.name)'"
 			$StatusMessage = "Share $Counter of $TotalCount"
 			Write-Progress `
 				-Id $script:ProgressIds.ImportShare `
@@ -272,27 +297,25 @@ function Import-NasuniShare {
 				-PercentComplete $PercentComplete
 			$ProgressStarted = $true
 
-			# Convert the PSCustomObject to a hashtable for splatting
-			$Parameters = @{}
-			foreach ($Property in $Share.PSObject.Properties) {
-				$Parameters[$Property.Name] = $Property.Value
+			$AllParams = @{}
+			foreach ($Key in $Resolved.Splat.Keys) {
+				$AllParams[$Key] = $Resolved.Splat[$Key]
 			}
-
-			$NewShareParams = @{
-				NmcHostname          = $NmcHostname
-				UserName             = $UserName
-				Password             = $Password
-				PassThru             = $PassThru
-				ValidatePath         = $ValidatePath
-				Force                = $Force
-				Verify               = $Verify
-				VerifyTimeoutSeconds = $VerifyTimeoutSeconds
+			$AllParams['NmcHostname'] = $NmcHostname
+			$AllParams['UserName'] = $UserName
+			$AllParams['Password'] = $Password
+			$AllParams['PassThru'] = $PassThru
+			$AllParams['Verify'] = $Verify
+			$AllParams['VerifyTimeoutSeconds'] = $VerifyTimeoutSeconds
+			$AllParams['ErrorAction'] = 'Stop'
+			if (-not $IsUpdate) {
+				$AllParams['ValidatePath'] = $ValidatePath
+				$AllParams['Force'] = $Force
 			}
-			$AllParams = $Parameters + $NewShareParams
 
 			Write-Verbose (
-				"Creating share '$($Share.name)' on path " +
-				"'$($Share.path)' ($Counter of $TotalCount)"
+				"$Verb share '$($Share.name)' " +
+				"($Counter of $TotalCount)"
 			)
 			Write-Debug ($Share | Format-List | Out-String)
 
@@ -300,16 +323,20 @@ function Import-NasuniShare {
 				"share $($Share.name) on volume " +
 				"$($Share.volume_guid), path $($Share.path)"
 			)
-			if (-not $PSCmdlet.ShouldProcess($WhatIfTarget, "Create")) {
+			if (-not $PSCmdlet.ShouldProcess($WhatIfTarget, $Verb)) {
 				continue
 			}
 
 			try {
-				$NewShare = New-NasuniShare @AllParams
+				if ($IsUpdate) {
+					$ResultObj = Set-NasuniShare @AllParams
+				} else {
+					$ResultObj = New-NasuniShare @AllParams
+				}
 				$SuccessCount++
 
 				if ($PassThru) {
-					Write-Output $NewShare
+					Write-Output $ResultObj
 				}
 			} catch {
 				$FailedCount++
@@ -321,7 +348,7 @@ function Import-NasuniShare {
 					-Action "Import share" `
 					-Context @{
 						name = $Share.name
-						row  = $Counter
+						row  = $Item.Number
 					} `
 					-Exception $_
 				Write-Error $ErrorMessage

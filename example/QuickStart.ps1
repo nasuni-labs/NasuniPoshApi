@@ -1,4 +1,4 @@
-#Requires -Version 4
+﻿#Requires -Version 4
 
 <#
 .SYNOPSIS
@@ -8,55 +8,63 @@
     This script demonstrates common workflows using the NasuniPoshApi.
     Uncomment and modify each section as needed for your environment.
 
-    Before running, update the $NmcHostname variable below to point to
-    your Nasuni Management Console.
+    Before running, update the $NmcHostname and $UserName variables
+    below to match your Nasuni Management Console.
 
 .NOTES
-    On first run, Get-Password will prompt for your NMC credentials and
-    cache them using DPAPI encryption. Subsequent runs authenticate
-    transparently.
+    Pass -UserName on each call so the module can store and retrieve
+    your password. The first time you supply a given username, you are
+    prompted for the password. It is cached with Windows DPAPI
+    encryption. Later calls with the same -UserName reuse the cached
+    password. Omitting -UserName prompts on every call.
 #>
 
 # -- Configuration ------------------------------------------------------
 $NmcHostname = "nmc.example.com"
+$UserName    = "admin"
 $ExportPath  = "$env:USERPROFILE\Documents\NasuniReports"
 
 # -- Import the module --------------------------------------------------
 Import-Module "$PSScriptRoot\..\NasuniPoshApi" -Force
 
 # -- List all volumes ---------------------------------------------------
-# Get-NasuniVolume -NmcHostname $NmcHostname
+# Get-NasuniVolume -NmcHostname $NmcHostname -UserName $UserName
 
 # -- List all Edge Appliances (NEAs) ------------------------------------
-# Get-NasuniFiler -NmcHostname $NmcHostname
+# Get-NasuniFiler -NmcHostname $NmcHostname -UserName $UserName
 
 # -- List all SMB shares ------------------------------------------------
-# Get-NasuniShare -NmcHostname $NmcHostname
+# Get-NasuniShare -NmcHostname $NmcHostname -UserName $UserName
 
 # -- Export volume info to CSV ------------------------------------------
-# Export-NasuniVolume -NmcHostname $NmcHostname -CsvPath $ExportPath
+# Export-NasuniVolume -NmcHostname $NmcHostname -UserName $UserName `
+#     -CsvPath $ExportPath
 
 # -- Export shares to Excel ---------------------------------------------
 # Install-ExcelModule  # Only needed once
-# Export-NasuniShare -NmcHostname $NmcHostname -Format XLSX
+# Export-NasuniShare -NmcHostname $NmcHostname -UserName $UserName `
+#     -Format XLSX
 
 # -- Generate a comprehensive volume report -----------------------------
 # Export-NasuniVolumeReport -NmcHostname $NmcHostname `
-#     -OutputFolderPath $ExportPath -Format All
+#     -UserName $UserName -OutputFolderPath $ExportPath -Format All
 
 # -- Pipeline example: get volumes and their filer settings -------------
-# Get-NasuniVolume -NmcHostname $NmcHostname |
+# Get-NasuniVolume -NmcHostname $NmcHostname -UserName $UserName |
 #     ForEach-Object {
 #         Get-NasuniVolumeFilerSetting -NmcHostname $NmcHostname `
-#             -VolumeGuid $_.guid
+#             -UserName $UserName -VolumeGuid $_.guid
 #     }
 
 # -- Test connectivity to an Edge Appliance -----------------------------
 # Test-NasuniEdgeAppliance -Hostname "nea.example.com"
 
 # -- Bulk import shares from CSV ----------------------------------------
-# Import-NasuniShare -NmcHostname $NmcHostname `
+# Import-NasuniShare -NmcHostname $NmcHostname -UserName $UserName `
 #     -Path "$PSScriptRoot\csv\Import-NasuniShare.csv"
 
+# -- Cache credentials (optional; avoids prompt on first API call) -------
+# Set-Password -UserName $UserName -ApplicationName "NasuniPoshApi"
+
 # -- Clear cached credentials (when switching accounts) -----------------
-# Remove-Password -UserName "admin" -ApplicationName "NasuniPoshApi"
+# Remove-Password -UserName $UserName -ApplicationName "NasuniPoshApi"

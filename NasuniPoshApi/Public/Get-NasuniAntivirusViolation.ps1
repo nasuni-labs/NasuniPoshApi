@@ -1,4 +1,4 @@
-function Get-NasuniAntivirusViolation {
+﻿function Get-NasuniAntivirusViolation {
 	<#
 	.SYNOPSIS
 		Retrieves antivirus violation records from the Nasuni

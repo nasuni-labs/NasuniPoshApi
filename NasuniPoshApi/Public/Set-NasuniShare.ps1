@@ -1,4 +1,4 @@
-function Set-NasuniShare {
+﻿function Set-NasuniShare {
 	<#
 	.SYNOPSIS
 		Updates properties of an existing Nasuni SMB share via
@@ -98,7 +98,11 @@ function Set-NasuniShare {
 
 	.PARAMETER AuthAll
 		When $true, all users can authenticate. Do not combine
-		with ROUsers, ROGroups, RWUsers, or RWGroups.
+		with ROUsers, ROGroups, RWUsers, or RWGroups. When any
+		identity list is set and this parameter is omitted, the
+		request sends authall false so the lists take effect.
+		Blank list cells are omitted and do not imply authall
+		false; only a converted list (including #CLEAR) does.
 
 	.PARAMETER ROUsers
 		Users to grant read-only access.
@@ -445,8 +449,11 @@ function Set-NasuniShare {
 
 			foreach ($Param in $FieldMap.GetEnumerator()) {
 				if ($PSBoundParameters.ContainsKey($Param.Key)) {
-					$BodyParameters[$Param.Value] =
-						$PSBoundParameters[$Param.Key]
+					$Val = $PSBoundParameters[$Param.Key]
+					if (Test-ClearSentinel $Val) {
+						$Val = ''
+					}
+					$BodyParameters[$Param.Value] = $Val
 				}
 			}
 
@@ -466,9 +473,16 @@ function Set-NasuniShare {
 			if ($HasAuth) {
 				$Auth = @{}
 
-				if ($PSBoundParameters.ContainsKey('AuthAll')) {
+				if ($PSBoundParameters.ContainsKey('AuthAll') -and
+					-not [string]::IsNullOrWhiteSpace($AuthAll)) {
+					if (Test-ClearSentinel $AuthAll) {
+						throw "Cannot use #CLEAR on AuthAll."
+					}
 					$AuthAllBoolean = Convert-StringToBoolean `
 						$AuthAll -ReturnNullOnFailure
+					if ($null -eq $AuthAllBoolean) {
+						throw "Invalid AuthAll value '$AuthAll'."
+					}
 					$Auth['authall'] = if ($AuthAllBoolean) {
 						"true"
 					} else {
@@ -476,26 +490,40 @@ function Set-NasuniShare {
 					}
 				}
 
+				# NMC defaults authall to true. List-only auth patches
+				# without an explicit authall value leave authall true,
+				# and the NMC then ignores identity lists. When any
+				# converted list is present and AuthAll was omitted,
+				# send false so the lists take effect. Blank bound cells
+				# are omitted and do not count as a list.
+				$Lists = @{}
 				if ($PSBoundParameters.ContainsKey('ROUsers')) {
-					$Auth['ro_users'] = $ROUsers
+					$Lists['ro_users'] = $ROUsers
 				}
 				if ($PSBoundParameters.ContainsKey('ROGroups')) {
-					$Auth['ro_groups'] = $ROGroups
+					$Lists['ro_groups'] = $ROGroups
 				}
 				if ($PSBoundParameters.ContainsKey('RWUsers')) {
-					$Auth['rw_users'] = $RWUsers
+					$Lists['rw_users'] = $RWUsers
 				}
 				if ($PSBoundParameters.ContainsKey('RWGroups')) {
-					$Auth['rw_groups'] = $RWGroups
+					$Lists['rw_groups'] = $RWGroups
 				}
 				if ($PSBoundParameters.ContainsKey('DenyUsers')) {
-					$Auth['deny_users'] = $DenyUsers
+					$Lists['deny_users'] = $DenyUsers
 				}
 				if ($PSBoundParameters.ContainsKey('DenyGroups')) {
-					$Auth['deny_groups'] = $DenyGroups
+					$Lists['deny_groups'] = $DenyGroups
+				}
+				$HasListAuth = Add-ShareAuthLists `
+					-Auth $Auth -Lists $Lists
+				if ($HasListAuth -and -not $Auth.ContainsKey('authall')) {
+					$Auth['authall'] = 'false'
 				}
 
-				$BodyParameters['auth'] = $Auth
+				if ($Auth.Count -gt 0) {
+					$BodyParameters['auth'] = $Auth
+				}
 			}
 
 			$LinkAuthParamNames = @(
@@ -518,28 +546,48 @@ function Set-NasuniShare {
 					$LinkAuth['authall'] = $LinkAuthAll
 				}
 				if ($PSBoundParameters.ContainsKey('LinkAllowGroupsRo')) {
-					$LinkAuth['allow_groups_ro'] = $LinkAllowGroupsRo
+					$SplitList = ConvertFrom-DelimitedList $LinkAllowGroupsRo
+					if ($null -ne $SplitList) {
+						$LinkAuth['allow_groups_ro'] = $SplitList
+					}
 				}
 				if ($PSBoundParameters.ContainsKey('LinkAllowGroupsRw')) {
-					$LinkAuth['allow_groups_rw'] = $LinkAllowGroupsRw
+					$SplitList = ConvertFrom-DelimitedList $LinkAllowGroupsRw
+					if ($null -ne $SplitList) {
+						$LinkAuth['allow_groups_rw'] = $SplitList
+					}
 				}
 				if ($PSBoundParameters.ContainsKey('LinkDenyGroups')) {
-					$LinkAuth['deny_groups'] = $LinkDenyGroups
+					$SplitList = ConvertFrom-DelimitedList $LinkDenyGroups
+					if ($null -ne $SplitList) {
+						$LinkAuth['deny_groups'] = $SplitList
+					}
 				}
 				if ($PSBoundParameters.ContainsKey('LinkAllowUsersRo')) {
-					$LinkAuth['allow_users_ro'] = $LinkAllowUsersRo
+					$SplitList = ConvertFrom-DelimitedList $LinkAllowUsersRo
+					if ($null -ne $SplitList) {
+						$LinkAuth['allow_users_ro'] = $SplitList
+					}
 				}
 				if ($PSBoundParameters.ContainsKey('LinkAllowUsersRw')) {
-					$LinkAuth['allow_users_rw'] = $LinkAllowUsersRw
+					$SplitList = ConvertFrom-DelimitedList $LinkAllowUsersRw
+					if ($null -ne $SplitList) {
+						$LinkAuth['allow_users_rw'] = $SplitList
+					}
 				}
 				if ($PSBoundParameters.ContainsKey('LinkDenyUsers')) {
-					$LinkAuth['deny_users'] = $LinkDenyUsers
+					$SplitList = ConvertFrom-DelimitedList $LinkDenyUsers
+					if ($null -ne $SplitList) {
+						$LinkAuth['deny_users'] = $SplitList
+					}
 				}
 
-				$BodyParameters['link_auth'] = $LinkAuth
+				if ($LinkAuth.Count -gt 0) {
+					$BodyParameters['link_auth'] = $LinkAuth
+				}
 			}
 
-			$Body = ConvertTo-Json -InputObject $BodyParameters
+			$Body = ConvertTo-Json -InputObject $BodyParameters -Depth 4
 
 			$Uri = "https://$NmcHostname/api/" +
 				"$($script:ModuleConstants.NmcApiVersion)/volumes/" +

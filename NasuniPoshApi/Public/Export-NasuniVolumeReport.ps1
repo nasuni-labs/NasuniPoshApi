@@ -1,4 +1,4 @@
-function Export-NasuniVolumeReport {
+﻿function Export-NasuniVolumeReport {
 	<#
 	.SYNOPSIS
 		Exports a Nasuni Volume Report to CSV, XLSX, or both
@@ -392,7 +392,7 @@ function Export-NasuniVolumeReport {
 	try {
 		$ExportStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 
-		Assert-NasuniPoshApiDataPath
+		Assert-PoshApiDataPath
 
 		$DateStamp = Get-Date -UFormat $script:ModuleConstants.DateUFormat
 

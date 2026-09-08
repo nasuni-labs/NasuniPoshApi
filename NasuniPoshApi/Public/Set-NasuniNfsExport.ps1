@@ -1,4 +1,4 @@
-function Set-NasuniNfsExport {
+﻿function Set-NasuniNfsExport {
 	<#
 	.SYNOPSIS
 		Updates properties of an existing Nasuni NFS export via
@@ -58,7 +58,9 @@ function Set-NasuniNfsExport {
 
 	.PARAMETER SecOptions
 		Security options. Valid values: sys, krb5, krb5i, krb5p.
-		Only "sys" is supported with AD-joined Edges.
+		Multiple values may be semicolon-separated (as written by
+		Export-NasuniNfsExport) or passed as a string array. Only
+		"sys" is supported with AD-joined Edges.
 
 	.PARAMETER Verify
 		Polls the message endpoint until the operation is confirmed synced
@@ -155,7 +157,6 @@ function Set-NasuniNfsExport {
 		[string]$PerfMode,
 
 		[Parameter(ValueFromPipelineByPropertyName = $true)]
-		[ValidateSet('sys', 'krb5', 'krb5i', 'krb5p')]
 		[Alias('sec_options')]
 		[string[]]$SecOptions,
 
@@ -189,13 +190,20 @@ function Set-NasuniNfsExport {
 
 			foreach ($Param in $FieldMap.GetEnumerator()) {
 				if ($PSBoundParameters.ContainsKey($Param.Key)) {
-					$BodyParameters[$Param.Value] =
-						$PSBoundParameters[$Param.Key]
+					$Val = $PSBoundParameters[$Param.Key]
+					if (Test-ClearSentinel $Val) {
+						$Val = ''
+					}
+					$BodyParameters[$Param.Value] = $Val
 				}
 			}
 
 			if ($PSBoundParameters.ContainsKey('SecOptions')) {
-				$BodyParameters['sec_options'] = @($SecOptions)
+				$SecList = Resolve-SecOptions -InputObject $SecOptions `
+					-Cmdlet $PSCmdlet
+				if ($null -ne $SecList) {
+					$BodyParameters['sec_options'] = @($SecList)
+				}
 			}
 
 			$Body = ConvertTo-Json -InputObject $BodyParameters

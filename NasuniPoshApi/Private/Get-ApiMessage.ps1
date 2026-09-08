@@ -1,60 +1,4 @@
-function Resolve-FieldErrors {
-	<#
-	.SYNOPSIS
-		Recursively extracts error messages from a nested NMC
-		validation error object.
-
-	.DESCRIPTION
-		NMC validation errors can nest arbitrarily: each error
-		object has a field name and either an error_messages
-		array (leaf) or a nested errors array (branch). This
-		function walks the tree and returns a single formatted
-		string with the field path and all leaf messages.
-	#>
-	[CmdletBinding()]
-	param (
-		[Parameter(Position = 0, Mandatory = $true)]
-		$FieldError,
-
-		[Parameter(Position = 1)]
-		[string]$ParentField = ""
-	)
-
-	$FieldName = $FieldError.field
-	if ($FieldName -eq '__all__' -and $ParentField) {
-		$DisplayField = $ParentField
-	} elseif ($ParentField) {
-		$DisplayField = "$ParentField.$FieldName"
-	} else {
-		$DisplayField = $FieldName
-	}
-
-	if ($FieldError.error_messages -and
-		$FieldError.error_messages.Count -gt 0) {
-		$Messages = $FieldError.error_messages -join "; "
-		return "'$DisplayField' - $Messages"
-	}
-
-	if ($FieldError.errors -and
-		$FieldError.errors.Count -gt 0) {
-		$ChildResults = New-Object System.Collections.Generic.List[string]
-		foreach ($Child in $FieldError.errors) {
-			$ChildResult = Resolve-FieldErrors $Child $DisplayField
-			if ($ChildResult) {
-				$null = $ChildResults.Add($ChildResult)
-			}
-		}
-		if ($ChildResults.Count -gt 0) {
-			return $ChildResults -join "; "
-		}
-	}
-
-	if ($DisplayField) {
-		return "'$DisplayField'"
-	}
-}
-
-function Get-ApiMessage {
+﻿function Get-ApiMessage {
 	<#
 	.SYNOPSIS
 		Extracts and formats the API error response body from an
@@ -76,7 +20,9 @@ function Get-ApiMessage {
 		- Falls back to reading the response stream (Windows PS)
 
 		If JSON parsing fails, the raw response body is returned
-		as-is.
+		as-is unless it looks like HTML. HTML bodies (NEA filer
+		UI, generic HTTPS error pages) are omitted so they do
+		not appear in user-facing errors.
 
 	.PARAMETER Exception
 		The error record or exception object from a failed API
@@ -90,8 +36,8 @@ function Get-ApiMessage {
 	.OUTPUTS
 		System.String
 		A formatted error message, or the raw API response body
-		if parsing fails, or nothing if no response body is
-		available.
+		if parsing fails and the body is not HTML, or nothing if
+		no response body is available.
 
 	.LINK
 		Format-ErrorMessage
@@ -107,19 +53,20 @@ function Get-ApiMessage {
 	$RawBody = $null
 
 	# Try ErrorDetails.Message first (both PS Core and Desktop)
-	if ($Exception.ErrorDetails -and
-		$Exception.ErrorDetails.Message) {
+	$RawBody = Get-ErrorDetailsMessage $Exception
+	if ($RawBody) {
 		Write-Debug "${FnName}: Using ErrorDetails.Message"
-		$RawBody = $Exception.ErrorDetails.Message
 	}
 
 	# Try ApiResponseBody NoteProperty attached by
 	# Invoke-NasuniRestMethod when the original ErrorDetails
 	# cannot survive a script-level throw.
 	if (-not $RawBody) {
-		$CheckEx = if ($Exception.Exception) {
-			$Exception.Exception
-		} else { $Exception }
+		$CheckEx = $Exception
+		if ($Exception.PSObject.Properties['Exception'] -and
+			$Exception.Exception) {
+			$CheckEx = $Exception.Exception
+		}
 		while ($CheckEx) {
 			if ($CheckEx.PSObject.Properties['ApiResponseBody']) {
 				Write-Debug (
@@ -128,7 +75,11 @@ function Get-ApiMessage {
 				$RawBody = $CheckEx.ApiResponseBody
 				break
 			}
-			$CheckEx = $CheckEx.InnerException
+			if ($CheckEx.PSObject.Properties['InnerException']) {
+				$CheckEx = $CheckEx.InnerException
+			} else {
+				break
+			}
 		}
 	}
 
@@ -136,9 +87,14 @@ function Get-ApiMessage {
 	# Walk the InnerException chain because re-thrown errors
 	# may wrap the original WebException in a RuntimeException.
 	if (-not $RawBody) {
-		$CurrentEx = $Exception.Exception
+		$CurrentEx = $Exception
+		if ($Exception.PSObject.Properties['Exception'] -and
+			$Exception.Exception) {
+			$CurrentEx = $Exception.Exception
+		}
 		while ($CurrentEx) {
-			if ($CurrentEx.Response) {
+			if ($CurrentEx.PSObject.Properties['Response'] -and
+				$CurrentEx.Response) {
 				Write-Debug (
 					"${FnName}: Found response on " +
 					"$($CurrentEx.GetType().Name)"
@@ -164,7 +120,11 @@ function Get-ApiMessage {
 				}
 				break
 			}
-			$CurrentEx = $CurrentEx.InnerException
+			if ($CurrentEx.PSObject.Properties['InnerException']) {
+				$CurrentEx = $CurrentEx.InnerException
+			} else {
+				break
+			}
 		}
 	}
 
@@ -206,8 +166,17 @@ function Get-ApiMessage {
 	} catch {
 		Write-Debug (
 			"${FnName}: JSON parse failed, " +
-			"returning raw body."
+			"returning raw body unless it is HTML."
 		)
+	}
+
+	if (Test-HtmlResponseBody $RawBody) {
+		# Intentional: log length only, not HTML body text.
+		Write-Debug (
+			"${FnName}: Omitting HTML response body " +
+			"(length $($RawBody.Length))."
+		)
+		return
 	}
 
 	Write-Output $RawBody

@@ -1,4 +1,4 @@
-function Get-NasuniPin {
+﻿function Get-NasuniPin {
 	<#
 	.SYNOPSIS
 		Retrieves pinning information for metadata or data and metadata on Nasuni volumes.

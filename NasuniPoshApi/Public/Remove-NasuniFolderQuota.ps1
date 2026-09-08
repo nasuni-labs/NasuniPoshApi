@@ -1,4 +1,4 @@
-function Remove-NasuniFolderQuota {
+﻿function Remove-NasuniFolderQuota {
 	<#
 	.SYNOPSIS
 		Removes an existing folder quota from a Nasuni volume via

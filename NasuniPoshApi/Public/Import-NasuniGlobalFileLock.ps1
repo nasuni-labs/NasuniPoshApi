@@ -29,7 +29,13 @@
 
 	.PARAMETER Interactive
 		Presents an Out-GridView dialog so you can select which
-		rows to process before submission.
+		rows to process before submission. Requires the Out-GridView
+		cmdlet in an interactive Windows desktop PowerShell session
+		(Windows PowerShell 5.1 or PowerShell 7 on Windows Desktop).
+		Server Core, Nano Server, and headless sessions are not
+		supported. If Out-GridView is missing, the command stops with a
+		terminating error. Re-run without -Interactive to import without
+		a picker.
 
 	.PARAMETER NoVerify
 		Skips polling the NMC message endpoint for confirmation. By default,
@@ -174,11 +180,13 @@
 		}
 
 		if ($Interactive) {
+			Assert-ImportInteractiveSupport -Cmdlet $PSCmdlet
 			$NewItems = $NewItems |
 				Out-GridView `
 					-Title "Import-NasuniGlobalFileLock: Select Paths to Enable" `
 					-OutputMode Multiple
-			$NewItems | Format-Table
+			Write-ImportInteractiveSelection -SelectedRows @($NewItems) `
+				-Count (@($NewItems).Count) -Label 'Global File Lock path'
 		}
 
 		$Counter = 0
@@ -212,6 +220,7 @@
 				Password             = $Password
 				NoVerify             = $NoVerify
 				VerifyTimeoutSeconds = $VerifyTimeoutSeconds
+				ErrorAction          = 'Stop'
 			}
 			$AllParams = $Parameters + $SetParams
 

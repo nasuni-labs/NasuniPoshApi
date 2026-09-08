@@ -38,6 +38,8 @@
 
 	.LINK
 		Get-Password
+	.LINK
+		Set-Password
 	#>
 	[CmdletBinding(SupportsShouldProcess = $true)]
 	param (

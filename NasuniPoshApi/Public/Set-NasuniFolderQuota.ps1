@@ -1,4 +1,4 @@
-function Set-NasuniFolderQuota {
+﻿function Set-NasuniFolderQuota {
 	<#
 	.SYNOPSIS
 		Updates properties of an existing Nasuni folder quota via

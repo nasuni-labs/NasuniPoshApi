@@ -1,4 +1,4 @@
-function New-NasuniNfsExport {
+﻿function New-NasuniNfsExport {
 	<#
 	.SYNOPSIS
 		Creates a new NFS export on a Nasuni Edge Appliance via the NMC API.
@@ -52,7 +52,10 @@ function New-NasuniNfsExport {
 		or NFS on Edges using Ganesha).
 
 	.PARAMETER SecOptions
-		Security options. Valid values: sys (default), krb5, krb5i, krb5p.
+		Security options. Valid values: sys (default), krb5, krb5i,
+		krb5p. Multiple values may be semicolon-separated (as written
+		by Export-NasuniNfsExport) or passed as a string array. Create
+		requires one or more protocols; #CLEAR is not valid on create.
 		Only "sys" is supported with AD-joined Edges.
 
 	.PARAMETER Verify
@@ -149,9 +152,8 @@ function New-NasuniNfsExport {
 		[string]$PerfMode = "sync",
 
 		[Parameter(ValueFromPipelineByPropertyName = $true)]
-		[ValidateSet('sys', 'krb5', 'krb5i', 'krb5p')]
 		[Alias('sec_options')]
-		[string]$SecOptions = "sys",
+		[string[]]$SecOptions = @('sys'),
 
 		[switch]$Verify,
 
@@ -197,6 +199,9 @@ function New-NasuniNfsExport {
 				}
 			}
 
+			$SecList = Resolve-SecOptions -InputObject $SecOptions `
+				-Cmdlet $PSCmdlet -Required
+
 			$BodyParameters = @{
 				name        = $Name
 				path        = $Path
@@ -204,7 +209,7 @@ function New-NasuniNfsExport {
 				hostspec    = $HostSpec
 				access_mode = $AccessMode
 				perf_mode   = $PerfMode
-				sec_options = @($SecOptions)
+				sec_options = @($SecList)
 			}
 
 			if ($Comment) {

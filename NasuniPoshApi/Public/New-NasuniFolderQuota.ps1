@@ -1,4 +1,4 @@
-function New-NasuniFolderQuota {
+﻿function New-NasuniFolderQuota {
 	<#
 	.SYNOPSIS
 		Creates a new folder quota on a Nasuni volume via the NMC API.

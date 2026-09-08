@@ -1,4 +1,4 @@
-function Get-NasuniFiler {
+﻿function Get-NasuniFiler {
 	<#
 	.SYNOPSIS
 		Retrieves Nasuni Edge Appliance (NEA) information from the

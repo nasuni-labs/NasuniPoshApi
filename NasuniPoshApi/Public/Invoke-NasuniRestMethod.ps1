@@ -1,4 +1,4 @@
-function Invoke-NasuniRestMethod {
+﻿function Invoke-NasuniRestMethod {
 	<#
 	.SYNOPSIS
 		Invokes a Nasuni API REST method with built-in authentication, throttling, and error handling.
@@ -130,6 +130,32 @@ function Invoke-NasuniRestMethod {
 	)
 	
 	try {
+		$RawHostname = $Hostname
+		if ($Hostname) { $Hostname = $Hostname.Trim() }
+
+		if (-not (Test-Hostname $Hostname)) {
+			throw (Format-ErrorMessage `
+				-Action "Invoke REST method" `
+				-Context @{
+					host   = $Hostname
+					type   = $Type
+					reason = $script:ModuleConstants.InvalidHostnameReason
+				})
+		}
+
+		# Callers often build $Uri from the original host before
+		# this function trims. Apply the same trimmed host to the
+		# request URL so validation and HTTP use one value.
+		if ($Uri -and $RawHostname -and
+			$RawHostname -ne $Hostname) {
+			$RawPrefix = "https://$RawHostname"
+			$TrimPrefix = "https://$Hostname"
+			if ($Uri.StartsWith($RawPrefix)) {
+				$Uri = $TrimPrefix +
+					$Uri.Substring($RawPrefix.Length)
+			}
+		}
+
 		if (-not $Anonymous) {
 			if ($null -eq $UserName) {
 				$UserName = (Get-Password -SavePassword -ApplicationName "NasuniPoshApi").UserName
@@ -283,11 +309,11 @@ function Invoke-NasuniRestMethod {
 
 				if ($Retrying) { continue }
 
-				if ($ErrRecord.ErrorDetails -and
-					$ErrRecord.ErrorDetails.Message) {
+				$DetailsMessage = Get-ErrorDetailsMessage $ErrRecord
+				if ($DetailsMessage) {
 					$ErrRecord.Exception |
 						Add-Member -NotePropertyName ApiResponseBody `
-						-NotePropertyValue $ErrRecord.ErrorDetails.Message `
+						-NotePropertyValue $DetailsMessage `
 						-Force
 				}
 				throw $ErrRecord.Exception
@@ -406,11 +432,11 @@ function Invoke-NasuniRestMethod {
 
 					if ($Retrying) { continue }
 
-					if ($ErrRecord.ErrorDetails -and
-						$ErrRecord.ErrorDetails.Message) {
+					$DetailsMessage = Get-ErrorDetailsMessage $ErrRecord
+					if ($DetailsMessage) {
 						$ErrRecord.Exception |
 							Add-Member -NotePropertyName ApiResponseBody `
-							-NotePropertyValue $ErrRecord.ErrorDetails.Message `
+							-NotePropertyValue $DetailsMessage `
 							-Force
 					}
 					throw $ErrRecord.Exception
@@ -597,11 +623,11 @@ function Invoke-NasuniRestMethod {
 
 							if ($Retrying) { continue }
 
-							if ($ErrRecord.ErrorDetails -and
-								$ErrRecord.ErrorDetails.Message) {
+							$DetailsMessage = Get-ErrorDetailsMessage $ErrRecord
+							if ($DetailsMessage) {
 								$ErrRecord.Exception |
 									Add-Member -NotePropertyName ApiResponseBody `
-									-NotePropertyValue $ErrRecord.ErrorDetails.Message `
+									-NotePropertyValue $DetailsMessage `
 									-Force
 							}
 							throw $ErrRecord.Exception
@@ -695,11 +721,11 @@ function Invoke-NasuniRestMethod {
 						-ErrorVariable RestCallError
 					if ($RestCallError.Count -gt 0) {
 						$ErrRecord = $RestCallError[0]
-						if ($ErrRecord.ErrorDetails -and
-							$ErrRecord.ErrorDetails.Message) {
+						$DetailsMessage = Get-ErrorDetailsMessage $ErrRecord
+						if ($DetailsMessage) {
 							$ErrRecord.Exception |
 								Add-Member -NotePropertyName ApiResponseBody `
-								-NotePropertyValue $ErrRecord.ErrorDetails.Message `
+								-NotePropertyValue $DetailsMessage `
 								-Force
 						}
 						throw $ErrRecord.Exception

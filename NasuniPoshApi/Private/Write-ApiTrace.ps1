@@ -1,4 +1,4 @@
-function Write-ApiTrace {
+﻿function Write-ApiTrace {
 	<#
 	.SYNOPSIS
 		Writes request/response details to the console with
@@ -133,11 +133,7 @@ function Write-ApiTrace {
 		Write-HostMessage "Error response ($StatusLabel):" `
 			-ForegroundColor DarkCyan -Tags 'NasuniPoshApiTrace'
 
-		$ErrBody = $null
-		if ($ErrorRecord.ErrorDetails -and
-			$ErrorRecord.ErrorDetails.Message) {
-			$ErrBody = $ErrorRecord.ErrorDetails.Message
-		}
+		$ErrBody = Get-ErrorDetailsMessage $ErrorRecord
 		if (-not $ErrBody -and
 			$ErrorRecord.Exception.Response) {
 			try {
@@ -154,7 +150,7 @@ function Write-ApiTrace {
 				}
 			} catch {}
 
-			if ($ErrBody -and -not $ErrorRecord.ErrorDetails) {
+			if ($ErrBody -and -not (Get-ErrorDetailsMessage $ErrorRecord)) {
 				try {
 					$ErrorRecord.ErrorDetails =
 						New-Object `

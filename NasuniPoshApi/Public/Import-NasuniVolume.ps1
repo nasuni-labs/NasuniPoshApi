@@ -1,22 +1,36 @@
-function Import-NasuniVolume {
+﻿function Import-NasuniVolume {
 	<#
 	.SYNOPSIS
-		Imports a CSV file to bulk-create volumes in a Nasuni Management Console.
+		Imports a CSV file to bulk-create or update volumes.
 
 	.DESCRIPTION
-		Reads a CSV file and creates one Nasuni volume per row by calling New-NasuniVolume.
-		Boolean text values such as "TRUE" and "FALSE" are converted to native PowerShell
-		booleans before submission, so it is recommended to use Import-NasuniVolume rather
-		than piping Import-Csv directly to New-NasuniVolume. A sample Import-NasuniVolume.csv
-		file is included with NasuniPoshApi.
+		Reads a CSV file and processes one row at a time. A row with
+		a non-blank guid or volume_guid calls Set-NasuniVolume.
+		Other complete rows call New-NasuniVolume. Volume update
+		rows accept quota or remote-access columns, not both. Name,
+		provider, protocols, and filer_access on an update row are
+		ignored. Create rows with quota or remote access do not
+		update an existing same-named volume; use guid or
+		volume_guid to update. Boolean text values such as "TRUE"
+		and "FALSE" are converted to native PowerShell booleans. A
+		sample Import-NasuniVolume.csv file is included with
+		NasuniPoshApi.
 
 		Use -GenerateTemplate to create a blank CSV with the correct column headers
 		instead of importing data.
 
 	.PARAMETER Path
-		Path to the CSV file. When importing, this is the input file. Required
-		columns: filer_serial_number, name, provider_short_name. See the sample
-		CSV for optional columns. When used with -GenerateTemplate, this is the
+		Path to the CSV file. When importing, this is the input file.
+		Create rows require filer_serial_number, name, and
+		provider_short_name. Update rows require guid or
+		volume_guid plus either quota or a complete remote access
+		pair (remote_access_enabled and access_permissions). A row
+		cannot set quota and remote access together. Create rows
+		may include quota or remote access columns; Import runs
+		New-NasuniVolume then Set-NasuniVolume for that row.
+		Create rows with quota or remote access do not update an
+		existing same-named volume; use guid or volume_guid to
+		update. When used with -GenerateTemplate, this is the
 		output path for the new template file.
 
 	.PARAMETER GenerateTemplate
@@ -38,12 +52,19 @@ function Import-NasuniVolume {
 		API call.
 
 	.PARAMETER Interactive
-		Presents an Out-GridView dialog so you can select which volumes to create
-		before submission.
+		Presents an Out-GridView dialog so you can select which volumes
+		to create or update before submission. Requires the Out-GridView
+		cmdlet in an interactive Windows desktop PowerShell session
+		(Windows PowerShell 5.1 or PowerShell 7 on Windows Desktop).
+		Server Core, Nano Server, and headless sessions are not
+		supported. If Out-GridView is missing, the command stops with a
+		terminating error. Re-run without -Interactive to import without
+		a picker.
 
 	.PARAMETER PassThru
-		Returns the newly created volume object for each row. Adds a follow-up
-		API GET request per volume, so expect a slight performance impact.
+		Returns the volume object for each imported row after the
+		operation completes. Adds a follow-up API GET request per
+		volume, so expect a slight performance impact.
 
 	.PARAMETER Verify
 		Polls the message endpoint for each imported item until confirmed
@@ -62,13 +83,13 @@ function Import-NasuniVolume {
 	.EXAMPLE
 		Import-NasuniVolume -Path ".\Import-NasuniVolume.csv" -NmcHostname nmc.example.com -UserName admin
 
-		Creates all volumes defined in the CSV on the specified NMC.
+		Creates or updates volumes defined in the CSV on the specified NMC.
 
 	.EXAMPLE
 		Import-NasuniVolume -Path "$env:USERPROFILE\Desktop\Import-NasuniVolume.csv" `
 			-NmcHostname nmc.example.com -UserName admin -Interactive -PassThru
 
-		Opens a grid-view picker and returns each created volume object.
+		Opens a grid-view picker and returns each imported volume object.
 
 	.EXAMPLE
 		Import-NasuniVolume -Path ".\Import-NasuniVolume.csv" `
@@ -77,7 +98,8 @@ function Import-NasuniVolume {
 		Prompts for Abort/Ignore on each failed volume.
 
 	.OUTPUTS
-		PSCustomObject. When -PassThru is specified, outputs each newly created volume.
+		None. When -PassThru is specified, outputs each created or
+		updated volume object after the operation completes.
 
 	.NOTES
 		The CSV uses snake_case column names for pipeline compatibility
@@ -127,11 +149,12 @@ function Import-NasuniVolume {
 
 	if ($GenerateTemplate) {
 		$Headers = @(
-			"filer_serial_number", "name", "provider_short_name",
+			"guid", "filer_serial_number", "name", "provider_short_name",
 			"permissions_policy", "protocols", "cred_uuid", "cred_name",
 			"location", "storage_class", "authenticated_access", "policy",
 			"create_new_key", "key_name", "create_default_access_point",
-			"case_sensitive", "comment"
+			"case_sensitive", "comment",
+			"quota", "remote_access_enabled", "access_permissions"
 		) -join ","
 
 		if ($PSCmdlet.ShouldProcess($Path, "Generate template CSV")) {
@@ -148,107 +171,100 @@ function Import-NasuniVolume {
 		$Password = Resolve-PasswordString -UserName $UserName
 	}
 
-	$RequiredFields = "filer_serial_number", "name", "provider_short_name"
-	$BooleanFields = "authenticated_access", "create_new_key",
-		"create_default_access_point", "case_sensitive"
-
 	$ProgressStarted = $false
 
 	try {
-		$VolumeList = Import-Csv $Path
-		$ImportedFields = ($VolumeList | Get-Member -MemberType NoteProperty).Name
-
-		$ImportedFieldsHash = @{}
-		foreach ($Field in $ImportedFields) {
-			$ImportedFieldsHash[$Field] = $true
-		}
-
-		$BooleanFieldsHash = @{}
-		foreach ($Field in $BooleanFields) {
-			$BooleanFieldsHash[$Field] = $true
-		}
-
-		$MissingFields = New-Object System.Collections.Generic.List[string]
-
-		foreach ($Field in $RequiredFields) {
-			if (-not $ImportedFieldsHash.ContainsKey($Field)) {
-				$null = $MissingFields.Add($Field)
-			}
-		}
-
-		if ($MissingFields.Count -gt 0) {
-			$ErrorMsg = Format-ErrorMessage `
-				-Action "Import volume" `
-				-Context @{
-					path   = $Path
-					reason = "Missing fields: $($MissingFields -join ', ')"
-				}
-			Write-Error $ErrorMsg
+		$RowList = Import-Csv $Path
+		if (-not $RowList) {
 			return
 		}
+		$RowList = @($RowList)
 
-		$ImportedBooleanFields = $ImportedFields | Where-Object { $BooleanFieldsHash.ContainsKey($_) }
+		$ResolvedRows = New-Object System.Collections.Generic.List[PSCustomObject]
+		$CreateCount = 0
+		$UpdateCount = 0
+		$OmittedNames = New-Object System.Collections.Generic.List[string]
 
-		foreach ($Volume in $VolumeList) {
-			foreach ($Field in $RequiredFields) {
-				if ([string]($Volume.$Field).Trim() -eq "") {
-					$ErrorMsg = Format-ErrorMessage `
-						-Action "Import volume" `
-						-Context @{
-							path   = $Path
-							reason = "Required field '$Field' is blank"
-						}
-					Write-Error $ErrorMsg
-					return
-				}
-			}
-			foreach ($Field in $ImportedBooleanFields) {
-				if ([string]($Volume.$Field).Trim() -ne "") {
-					$Volume.$Field = Convert-StringToBoolean $Volume.$Field
-					if ($Volume.$Field -ne $true -and $Volume.$Field -ne $false) {
-						$ErrorMsg = Format-ErrorMessage `
-							-Action "Import volume" `
-							-Context @{
-								path   = $Path
-								reason = "Value '$($Volume.$Field)' for field '$Field' is not a valid boolean"
-							}
-						Write-Error $ErrorMsg
-						return
+		$RowNumber = 0
+		foreach ($Volume in $RowList) {
+			$RowNumber++
+			$Resolved = Resolve-ImportRow -Resource Volume -Row $Volume
+			if ($Resolved.Mode -eq 'Error') {
+				$ErrorMsg = Format-ErrorMessage `
+					-Action "Import volume" `
+					-Context @{
+						path   = $Path
+						row    = $RowNumber
+						reason = $Resolved.ErrorReason
 					}
+				Write-Error $ErrorMsg
+				continue
+			}
+			if ($Resolved.Mode -eq 'Create') {
+				$CreateCount++
+			} else {
+				$UpdateCount++
+				foreach ($Name in @($Resolved.Omitted)) {
+					$OmittedNames.Add($Name)
 				}
 			}
+			$null = $ResolvedRows.Add(
+				(New-Object PSObject -Property @{
+					Row      = $Volume
+					Resolved = $Resolved
+					Number   = $RowNumber
+				})
+			)
 		}
 
-			$NewVolumes = New-Object System.Collections.Generic.List[PSCustomObject]
-
-		foreach ($Volume in $VolumeList) {
-			$Parameters = [PSCustomObject]@{}
-
-			foreach ($Field in $Volume.PSObject.Properties) {
-				if ("$($Field.Value)".Trim() -ne "") {
-					$Parameters | Add-Member -NotePropertyName $Field.Name -NotePropertyValue $Field.Value
-				}
+		if ($UpdateCount -gt 0 -or $OmittedNames.Count -gt 0) {
+			$DistinctOmitted = @($OmittedNames | Select-Object -Unique)
+			$OmitText = if ($DistinctOmitted.Count -gt 0) {
+				" Update rows omitted populated columns: " +
+				($DistinctOmitted -join ', ') + "."
+			} else {
+				""
 			}
-
-			$null = $NewVolumes.Add($Parameters)
+			Write-Warning (
+				"Import classified $CreateCount create row(s) and " +
+				"$UpdateCount update row(s).$OmitText"
+			)
 		}
 
+		$WorkItems = $ResolvedRows
 		if ($Interactive) {
-			$NewVolumes = $NewVolumes |
-				Out-GridView -Title "Import-NasuniVolume: Select Volumes to Create" -OutputMode Multiple
-			$NewVolumes | Format-Table
+			Assert-ImportInteractiveSupport -Cmdlet $PSCmdlet
+			$PickerIndex = 0
+			$Picker = foreach ($Item in $ResolvedRows) {
+				$Item.Row | Add-Member -NotePropertyName '_import_mode' `
+					-NotePropertyValue $Item.Resolved.Mode -Force
+				$Item.Row | Add-Member -NotePropertyName '_import_row_index' `
+					-NotePropertyValue $PickerIndex -PassThru -Force
+				$PickerIndex++
+			}
+			$Selected = $Picker |
+				Out-GridView -Title "Import volume: Select rows" `
+				-OutputMode Multiple
+			$WorkItems = Select-ImportWorkItems `
+				-ResolvedRows $ResolvedRows -Selected $Selected
 		}
 
 		$Counter = 0
 		$SuccessCount = 0
 		$FailedCount = 0
-		$TotalCount = ($NewVolumes | Measure-Object).Count
+		$TotalCount = ($WorkItems | Measure-Object).Count
 
-		foreach ($Volume in $NewVolumes) {
+		foreach ($Item in $WorkItems) {
 			$Counter++
+			$Volume = $Item.Row
+			$Resolved = $Item.Resolved
+			$IsUpdate = $Resolved.Mode -eq 'Update'
+			$Verb = if ($IsUpdate) { 'Update' } else { 'Create' }
 
-			$PercentComplete = ($Counter / $TotalCount) * 100
-			$ActivityMessage = "Creating '$($Volume.name)'"
+			$PercentComplete = if ($TotalCount -gt 0) {
+				($Counter / $TotalCount) * 100
+			} else { 0 }
+			$ActivityMessage = "$Verb '$($Volume.name)'"
 			$StatusMessage = "Volume $Counter of $TotalCount"
 			Write-Progress `
 				-Id $script:ProgressIds.ImportVolume `
@@ -257,42 +273,106 @@ function Import-NasuniVolume {
 				-PercentComplete $PercentComplete
 			$ProgressStarted = $true
 
-			$Parameters = @{}
-			foreach ($Property in $Volume.PSObject.Properties) {
-				if ($Property.Name -eq 'auto_provision_cred') { continue }
-				$Parameters[$Property.Name] = $Property.Value
+			$AllParams = @{}
+			foreach ($Key in $Resolved.Splat.Keys) {
+				$AllParams[$Key] = $Resolved.Splat[$Key]
 			}
-
-			$NewVolumeParams = @{
-				NmcHostname          = $NmcHostname
-				UserName             = $UserName
-				Password             = $Password
-				PassThru             = $PassThru
-				Verify               = $Verify
-				VerifyTimeoutSeconds = $VerifyTimeoutSeconds
-			}
-			$AllParams = $Parameters + $NewVolumeParams
+			$AllParams['NmcHostname'] = $NmcHostname
+			$AllParams['UserName'] = $UserName
+			$AllParams['Password'] = $Password
+			$FollowUp = $Resolved.FollowUpSplat
+			$HasFollowUp = $FollowUp -and ($FollowUp.Keys.Count -gt 0)
+			$AllParams['PassThru'] = ($PassThru -or (-not $IsUpdate -and $HasFollowUp))
+			$AllParams['Verify'] = $Verify
+			$AllParams['VerifyTimeoutSeconds'] = $VerifyTimeoutSeconds
+			$AllParams['ErrorAction'] = 'Stop'
 
 			Write-Verbose (
-				"Creating volume '$($Volume.name)' on NEA " +
-				"'$($Volume.filer_serial_number)' ($Counter of $TotalCount)"
+				"$Verb volume '$($Volume.name)' " +
+				"($Counter of $TotalCount)"
 			)
 			Write-Debug ($Volume | Format-List | Out-String)
 
-			$WhatIfTarget = (
-				"volume $($Volume.name) on NEA " +
-				"$($Volume.filer_serial_number)"
-			)
-			if (-not $PSCmdlet.ShouldProcess($WhatIfTarget, "Create")) {
+			$WhatIfTarget = "${Verb} $($Volume.name)"
+			if (-not $PSCmdlet.ShouldProcess($WhatIfTarget, $Verb)) {
 				continue
 			}
 
 			try {
-				$NewVolume = New-NasuniVolume @AllParams
+				if ($IsUpdate) {
+					$ResultObj = Set-NasuniVolume @AllParams
+				} else {
+					# Create+follow-up must not PATCH an existing
+					# same-named volume. New-NasuniVolume can
+					# PassThru an existing volume; Import would then
+					# Set quota or remote access on it.
+					if ($HasFollowUp) {
+						$ExistingByName = @(
+							Get-NasuniVolume `
+								-NmcHostname $NmcHostname `
+								-UserName $UserName `
+								-Password $Password `
+								-ErrorAction Stop |
+							Where-Object {
+								$_.PSObject.Properties['name'] -and
+								$_.name -eq $Volume.name
+							}
+						)
+						if ($ExistingByName.Count -gt 0) {
+							Write-Error (
+								"Volume '$($Volume.name)' already " +
+								"exists. Create rows with quota or " +
+								"remote access do not update " +
+								"existing volumes. Use guid or " +
+								"volume_guid to update (row " +
+								"$($Item.Number))."
+							)
+							$FailedCount++
+							continue
+						}
+					}
+
+					$Created = New-NasuniVolume @AllParams
+					if ($HasFollowUp) {
+						$SetParams = @{}
+						foreach ($Key in $FollowUp.Keys) {
+							$SetParams[$Key] = $FollowUp[$Key]
+						}
+						$SetParams['NmcHostname'] = $NmcHostname
+						$SetParams['UserName'] = $UserName
+						$SetParams['Password'] = $Password
+						$SetParams['VolumeGuid'] = $Created.guid
+						$SetParams['Verify'] = $Verify
+						$SetParams['VerifyTimeoutSeconds'] = $VerifyTimeoutSeconds
+						$SetParams['PassThru'] = $PassThru
+						$SetParams['ErrorAction'] = 'Stop'
+						try {
+							$ResultObj = Set-NasuniVolume @SetParams
+						} catch {
+							$FollowUpMsg = Format-ErrorMessage `
+								-Action "Import volume follow-up update" `
+								-Context @{
+									name = $Volume.name
+									guid = $Created.guid
+									row  = $Item.Number
+								} `
+								-Exception $_
+							Write-Error (
+								"Volume '$($Volume.name)' was created " +
+								"(guid $($Created.guid)) but the follow-up " +
+								"update failed: $FollowUpMsg"
+							)
+							$FailedCount++
+							continue
+						}
+					} else {
+						$ResultObj = $Created
+					}
+				}
 				$SuccessCount++
 
 				if ($PassThru) {
-					Write-Output $NewVolume
+					Write-Output $ResultObj
 				}
 			} catch {
 				$FailedCount++
@@ -304,7 +384,7 @@ function Import-NasuniVolume {
 					-Action "Import volume" `
 					-Context @{
 						name = $Volume.name
-						row  = $Counter
+						row  = $Item.Number
 					} `
 					-Exception $_
 				Write-Error $ErrorMessage

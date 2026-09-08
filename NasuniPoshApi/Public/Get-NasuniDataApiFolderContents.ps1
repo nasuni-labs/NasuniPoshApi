@@ -1,4 +1,4 @@
-function Get-NasuniDataApiFolderContents {
+﻿function Get-NasuniDataApiFolderContents {
 	<#
 	.SYNOPSIS
 		Retrieves folder contents from a Nasuni Edge Appliance using the
@@ -91,6 +91,20 @@ function Get-NasuniDataApiFolderContents {
 
 	process {
 		try {
+			if ($Hostname) { $Hostname = $Hostname.Trim() }
+
+			if (-not (Test-Hostname $Hostname)) {
+				$ErrorMessage = Format-ErrorMessage `
+					-Action "Get folder listing" `
+					-Context @{
+						host   = $Hostname
+						type   = 'DataAPI'
+						reason = $script:ModuleConstants.InvalidHostnameReason
+					}
+				Write-Error $ErrorMessage
+				return
+			}
+
 			$CombinedPath = "$ShareName/" + ($Path -replace '\\', '/')
 			$CombinedPath = $CombinedPath -replace '//+', '/'
 			$CombinedPathEncoded = ConvertTo-EncodedPathSegments -Path $CombinedPath
@@ -127,6 +141,7 @@ function Get-NasuniDataApiFolderContents {
 					host  = $Hostname
 					share = $ShareName
 					path  = $Path
+					type  = 'DataAPI'
 				} `
 				-Exception $_
 			Write-Error $ErrorMessage

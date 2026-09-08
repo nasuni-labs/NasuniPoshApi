@@ -2,6 +2,82 @@
 
 All notable changes to NasuniPoshApi will be documented in this file.
 
+## [2026.09.02] - Invalid NMC hostname
+
+### Summary
+
+Improved error handling when specified hostname is not a valid target.
+For instance, when specifying a Nasuni Edge Appliance where a Nasuni
+Management Console is required. Host strings that are not a host name
+or IP address fail before any HTTP call. Details below.
+
+### Error handling
+
+Host values that inject a URL path, scheme, `:port`, or embedded
+spaces (for example `custnmc/extra/path` or `custnmc:443`) fail
+validation before the module calls the API.
+
+When `-NmcHostname` is an Edge Appliance, the error says the host did
+not respond as a Nasuni Management Console (NMC). The message asks
+the caller to verify the host is a valid NMC. A Nasuni Edge Appliance
+(NEA) is not valid for that operation. HTML page source is not
+appended to the message. When a valid host name returns HTML only on
+the HTTP response stream and an HTTP status remains (for example
+`example.com` and 405 Method Not Allowed), the status is the
+user-facing text and the HTML body is omitted.
+
+- `Test-Hostname` -- private host-string allowlist for DNS names and IPv4. Accepts single-label short names and names containing underscores. Rejects path segments, schemes, userinfo, `:port`, IPv6 literals, query/fragment characters, and embedded spaces. Surrounding whitespace is trimmed before validation and before URL construction, so the value that passes validation is the value the module uses. `Invoke-NasuniRestMethod` applies that trimmed host to the request URI when callers built the URL from the original value. Invalid-host failures use shared `ModuleConstants.InvalidHostnameReason` at Token, Invoke, Edge Appliance, and Data API folder call sites (`Get-NasuniApiHeader` relies on Token)
+- `Get-ApiMessage` -- omits HTML response bodies (Edge Appliance filer UI pages, generic HTTPS error pages). When omit leaves only an HTTP status, that status is what callers see. JSON ErrorResponse bodies, including a description of 404 Page Not Found, are not treated as HTML
+- `Get-RootErrorMessage` -- when the exception text is HTML rather than NMC API JSON, the root message says the host did not respond as an NMC, asks the caller to verify the host is a valid NMC, and states that an NEA is not valid for this operation. Optional `-ApiType` selects Data API wording
+- `Format-ErrorMessage` -- Data API HTML-host errors ask the caller to verify the host is a valid NEA. NMC HTML-host errors include the HTTP status when it is available and add the NMC verification notice when HTML is still present on ErrorDetails or ApiResponseBody. HTML on `ApiResponseBody` is detected after `Invoke-NasuniRestMethod` rethrows without `ErrorDetails`. Context key `type` selects wording and is not shown to callers
+
+## [2026.08.19] - Import/export round-trip
+
+### Summary
+
+You can export objects to Excel or CSV, edit the file, and import the
+same workbook. Import creates new rows and updates existing ones from
+identity columns, not from name alone. Share permissions are ordinary
+spreadsheet columns, so bulk ACL work does not need nested JSON or a
+custom loop. The bullets below are detailed function notes for that
+workflow.
+
+### Import and export
+
+- `Import-NasuniShare`, `Import-NasuniNfsExport`, and `Import-NasuniVolume` -- each CSV row is create or update from identity. A share or NFS row with non-blank `id`, `volume_guid`, and `filer_serial_number` calls `Set-NasuniShare` or `Set-NasuniNfsExport`. A volume row with non-blank `guid` or `volume_guid` calls `Set-NasuniVolume` when the row includes quota or a complete remote access pair. Other complete rows create. Mixed files are valid. Incomplete identity is a per-row error. Conflicting identity aliases (for example `guid` and `volume_guid`) are a per-row error. Invalid integer cells are a per-row error. Blank cells omit that field. The whole cell `#CLEAR` wipes a list or optional string. `-GenerateTemplate` includes identity columns. `-Interactive` uses positive row selection on a Windows desktop PowerShell session; selected rows log to Verbose and Debug without writing to the success stream.
+- All `Import-Nasuni*` functions -- `-Interactive` requires `Out-GridView` in a desktop session. Missing `Out-GridView` is a terminating error. Functions that report per-file success and failure counts treat a row as failed when the underlying `New-*` or `Set-*` call writes an error.
+- `Export-NasuniShare` -- writes one CSV or Excel row per share. Share authentication expands into seven sibling columns: `authall`, `ro_users`, `rw_users`, `deny_users`, `ro_groups`, `rw_groups`, and `deny_groups`. Keys omitted by the NMC appear as blank cells so every row keeps the same headers. Multiple identities in one cell are semicolon-separated. Nested `browser_access_settings` remain compact JSON.
+
+See also [notices/2026-08-CSV-Create-or-Update.md](notices/2026-08-CSV-Create-or-Update.md) if you already have share export files or CSV import workbooks.
+
+### Share permissions
+
+- `New-NasuniShare` / `Set-NasuniShare` -- accept the same seven ACL columns. Semicolon-separated identity lists split into arrays. Blank `-AuthAll` is omitted. Blank list cells are omitted and do not imply `authall` false. When any converted identity list is set (including `#CLEAR`) and `-AuthAll` is omitted, the request body includes `authall` false (NMC defaults `authall` to true and otherwise ignores list-only updates). The whole cell `#CLEAR` on a list or optional string sends an empty value. `#CLEAR` is not valid on identity, name, path, quota, or `authall`. Request bodies use `ConvertTo-Json -Depth 4` so nested `auth` and `link_auth` serialize fully. Single-identity ACL lists serialize as JSON arrays under Windows PowerShell 5.1 (not as `{"value":[...],"Count":1}` objects that the NMC rejects).
+- `Set-NasuniSharePermission` -- updates share authentication and deny lists. Accepts pipeline objects from `Get-NasuniShare` and `Import-Csv`. Semicolon-separated identity lists split into arrays. Blank list cells are omitted and do not imply `authall` false. An omitted `-AuthAll` is not sent unless at least one converted identity list is set; in that case `New-NasuniShare` / `Set-NasuniShare` send `authall` false so the lists take effect on the NMC. The whole cell `#CLEAR` sends an empty list and wipes that ACL. Invalid `-AuthAll` values error instead of sending `false`.
+- `Import-NasuniShare` -- leftover `auth` JSON is not parsed. Create rows with a populated `auth` cell emit a warning pointing to the seven flat ACL columns. Populated `name` and `path` on an update row are applied when present. Conflicting `guid` and `volume_guid` on one row are a per-row error. Invalid integer cells are a per-row error.
+
+### NFS export management
+
+- `New-NasuniNfsExport` / `Set-NasuniNfsExport` -- `-SecOptions` accepts one value or a semicolon-separated list (or string array), matching `Export-NasuniNfsExport` flat CSV cells. Create requires one or more protocols; `#CLEAR` is not valid on create. Invalid tokens error before the API call.
+- `Import-NasuniNfsExport` -- `sec_options` accepts one value or semicolon-separated values matching Export (for example `sys;krb5`).
+
+### Volume management
+
+- `Import-NasuniVolume` -- a non-blank `guid` or `volume_guid` is an update when the row includes quota or a complete remote access pair (`remote_access_enabled` and `access_permissions`); identity-only or half-remote update rows error per row. Conflicting `guid` and `volume_guid` values on one row are a per-row error. Invalid integer cells (for example quota) are a per-row error. Create rows may include quota or remote access columns; Import runs `New-NasuniVolume` then `Set-NasuniVolume` for that row. Create rows with quota or remote access do not update an existing same-named volume; use `guid` or `volume_guid` to update. Quota and remote access cannot appear on the same row. Name, provider, protocols, and `filer_access` on an update row are ignored, with a warning that lists omitted populated columns. `-GenerateTemplate` includes `guid`, `quota`, `remote_access_enabled`, and `access_permissions`.
+
+## [2026.08.17] - Credential pre-cache
+
+### Summary
+
+You can store NMC credentials before any API call. Later scripts and
+scheduled tasks reuse that password without a prompt. Get, Set, and
+Remove cover the full cache lifecycle. The bullet below is the
+detailed function note for that workflow.
+
+### Authentication and credentials
+
+- `Set-Password` -- stores a Data Protection API (DPAPI)-encrypted password in the same machine- and user-specific `.key` file used by `Get-Password`, keyed by username and application name. Prompts with `Get-Credential` when `-Credential` is omitted, or stores the password from a supplied `PSCredential`. The credential username is the cache key. When `-UserName` differs from that username, `Write-Verbose` reports that the credential username is used. Overwrites an existing cache entry for the same user and application. Honors `-WhatIf` and `-Confirm` for first-time store and overwrite. Creates the module data directory on first write when it does not exist. Use `-ApplicationName "NasuniPoshApi"` for NMC credentials. `Remove-Password` still clears cached credentials.
+
 ## [2026.02.27] - Initial release
 
 ### Volume management
@@ -60,7 +136,7 @@ All notable changes to NasuniPoshApi will be documented in this file.
 
 - `Get-NasuniGlobalFileLock` -- retrieve GFL status via two-step POST refresh then GET, returning `GlobalLockingEnabled`, `GlobalLockingMode`, and `GlobalLockingInherited`
 - `Set-NasuniGlobalFileLock` -- enable/update GFL with mode selection (`optimized`, `advanced`, `asynchronous`); verifies by default (30s timeout) due to snapshot conflict risk, opt out with `-NoVerify`; retries on HTTP 500 (snapshot contention) for up to 300 seconds with 10-second intervals, warns after 30 seconds
-- `Remove-NasuniGlobalFileLock` -- disable GFL; verifies by default; retries on HTTP 500 (snapshot contention) for up to 300 seconds with 10-second intervals, warns after 30 seconds; extracts HTTP status from formatted error message as fallback when the original `WebException` response object is unavailable (e.g., after `Invoke-NasuniRestMethod` wraps the exception); passes `ResourceUri` to `Wait-ApiResult` for message-expiry recovery (matching `Set-NasuniGlobalFileLock` behavior)
+- `Remove-NasuniGlobalFileLock` -- disable GFL; verifies by default; retries on HTTP 500 (snapshot contention) for up to 300 seconds with 10-second intervals, warns after 30 seconds; extracts HTTP status from formatted error message as fallback when the original `WebException` response object is unavailable (e.g., after `Invoke-NasuniRestMethod` wraps the exception); passes `ResourceUri` to `Wait-ApiResult` for message-expiry recovery (matching `Set-NasuniGlobalFileLock` behavior); on volumes connected to multiple NEAs, requires NMC 10.4 or later for DELETE (earlier NMC versions returned HTTP 500 from an ambiguous volume lookup)
 - `Import-NasuniGlobalFileLock` -- bulk GFL enablement from CSV with `-NoVerify` opt-out
 - `Export-NasuniGlobalFileLock` -- export to CSV, XLSX, or both with optional email delivery
 
@@ -121,7 +197,7 @@ All notable changes to NasuniPoshApi will be documented in this file.
 - `Get-NasuniApiToken` -- API token acquisition with module-scoped caching, UTC-based expiration tracking (8-hour NMC tokens with 5-minute buffer, immune to timezone and DST changes), and support for both NMC and Data API token types
 - `Clear-NasuniPoshApiTokenCache` -- clear cached API tokens
 - `Get-NasuniApiHeader` -- build HTTP authorization headers (Token auth for NMC, Basic auth for Data API) with automatic retry on 429 throttle errors during token acquisition (up to 3 retries with server-prescribed wait times)
-- `Get-Password` -- Data Protection API (DPAPI)-encrypted credential storage with machine- and user-specific `.key` files, `-SavePassword` persistence, and `-TestScriptBlock` validation
+- `Get-Password` -- Data Protection API (DPAPI)-encrypted credential storage with machine- and user-specific `.key` files, `-SavePassword` persistence, and `-TestScriptBlock` validation. Public functions look up the cached password when `-UserName` is supplied. Omitting `-UserName` prompts for credentials on every call
 - `Remove-Password` -- remove cached credentials
 
 ### API communication

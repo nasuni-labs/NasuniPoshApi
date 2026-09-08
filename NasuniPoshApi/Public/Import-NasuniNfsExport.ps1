@@ -1,18 +1,29 @@
-function Import-NasuniNfsExport {
+﻿function Import-NasuniNfsExport {
 	<#
 	.SYNOPSIS
-		Imports a CSV file to bulk-create NFS exports in a Nasuni Management Console.
+		Imports a CSV file to bulk-create or update NFS exports.
 
 	.DESCRIPTION
-		Reads a CSV file and creates one Nasuni NFS export per row by calling
-		New-NasuniNfsExport. Boolean text values such as "TRUE" and "FALSE" are converted
-		to native PowerShell booleans before submission. A sample Import-NasuniNfsExport.csv
+		Reads a CSV file and processes one row at a time. A row with
+		non-blank id, volume_guid, and filer_serial_number calls
+		Set-NasuniNfsExport. Any other complete create row calls
+		New-NasuniNfsExport. A populated id without volume_guid or
+		filer_serial_number is a per-row error. Boolean text values
+		such as "TRUE" and "FALSE" are converted to native
+		PowerShell booleans. A sample Import-NasuniNfsExport.csv
 		file is included with NasuniPoshApi.
 
 	.PARAMETER Path
-		Path to the CSV file to import. Required columns: volume_guid,
-		filer_serial_number, name, path. See the sample CSV for
-		optional columns.
+		Path to the CSV file. When importing, this is the input file.
+		Create rows require volume_guid (or guid), filer_serial_number,
+		name, and path. Update rows require id, volume_guid, and
+		filer_serial_number. See the sample CSV for optional columns.
+		When used with -GenerateTemplate, this is the output path
+		for the new template file.
+
+	.PARAMETER GenerateTemplate
+		Creates a blank CSV template at the specified -Path with all
+		supported column headers and exits without importing.
 
 	.PARAMETER UserName
 		NMC API username. If omitted, you will be prompted interactively. Supply
@@ -27,11 +38,19 @@ function Import-NasuniNfsExport {
 		The Nasuni Management Console hostname or IP address.
 
 	.PARAMETER Interactive
-		Presents an Out-GridView dialog so you can select which exports to create
-		before submission.
+		Presents an Out-GridView dialog so you can select which
+		exports to create or update before submission. Requires the
+		Out-GridView cmdlet in an interactive Windows desktop
+		PowerShell session (Windows PowerShell 5.1 or PowerShell 7 on
+		Windows Desktop). Server Core, Nano Server, and headless
+		sessions are not supported. If Out-GridView is missing, the
+		command stops with a terminating error. Re-run without
+		-Interactive to import without a picker.
 
 	.PARAMETER PassThru
-		Returns the newly created export object for each row.
+		Returns the export object for each imported row after the
+		operation completes. Adds a follow-up API GET request per
+		export, so expect a slight performance impact.
 
 	.PARAMETER Verify
 		Polls the message endpoint for each imported item until confirmed
@@ -43,17 +62,23 @@ function Import-NasuniNfsExport {
 		Default is 600. Ignored when -Verify is not specified.
 
 	.EXAMPLE
+		Import-NasuniNfsExport -GenerateTemplate `
+			-Path ".\Import-NasuniNfsExport.csv"
+
+		Creates a blank CSV template with all supported column headers.
+
+	.EXAMPLE
 		Import-NasuniNfsExport -Path ".\Import-NasuniNfsExport.csv" `
 			-NmcHostname nmc.example.com -UserName admin
 
-		Creates all NFS exports defined in the CSV.
+		Creates or updates NFS exports defined in the CSV.
 
 	.EXAMPLE
 		Import-NasuniNfsExport -Path ".\Import-NasuniNfsExport.csv" `
 			-NmcHostname nmc.example.com -UserName admin `
 			-Interactive -PassThru
 
-		Opens a grid-view picker and returns each created export object.
+		Opens a grid-view picker and returns each imported export object.
 
 	.EXAMPLE
 		Import-NasuniNfsExport -Path ".\Import-NasuniNfsExport.csv" `
@@ -62,7 +87,8 @@ function Import-NasuniNfsExport {
 		Prompts for Abort/Ignore on each failed export.
 
 	.OUTPUTS
-		PSCustomObject. When -PassThru is specified, outputs each newly created export.
+		None. When -PassThru is specified, outputs each created or
+		updated NFS export object after the operation completes.
 
 	.NOTES
 		The sample CSV uses snake_case column names to match the NMC API field names
@@ -74,28 +100,51 @@ function Import-NasuniNfsExport {
 	.LINK
 		Import-NasuniShare
 	#>
-	[CmdletBinding(SupportsShouldProcess = $true)]
+	[CmdletBinding(DefaultParameterSetName = 'Import',
+		SupportsShouldProcess = $true)]
 	param (
-		[Parameter(Position = 1, Mandatory = $true)]
+		[Parameter(ParameterSetName = 'Import', Position = 1, Mandatory = $true)]
+		[Parameter(ParameterSetName = 'Template', Position = 1, Mandatory = $true)]
 		[string]$Path,
 
-		[Parameter(Position = 2)]
+		[Parameter(ParameterSetName = 'Template', Mandatory = $true)]
+		[switch]$GenerateTemplate,
+
+		[Parameter(ParameterSetName = 'Import', Position = 2)]
 		[string]$UserName,
 
-		[Parameter(Position = 3)]
+		[Parameter(ParameterSetName = 'Import', Position = 3)]
 		[string]$Password,
 
-		[Parameter(Position = 4, Mandatory = $true)]
+		[Parameter(ParameterSetName = 'Import', Position = 4, Mandatory = $true)]
 		[string]$NmcHostname,
 
+		[Parameter(ParameterSetName = 'Import')]
 		[switch]$Interactive,
 
+		[Parameter(ParameterSetName = 'Import')]
 		[switch]$PassThru,
 
+		[Parameter(ParameterSetName = 'Import')]
 		[switch]$Verify,
 
+		[Parameter(ParameterSetName = 'Import')]
 		[int]$VerifyTimeoutSeconds = 600
 	)
+
+	if ($GenerateTemplate) {
+		$Headers = @(
+			"id", "volume_guid", "filer_serial_number", "name", "path",
+			"comment", "readonly", "hostspec", "access_mode",
+			"perf_mode", "sec_options"
+		) -join ","
+
+		if ($PSCmdlet.ShouldProcess($Path, "Generate template CSV")) {
+			Set-Content -Path $Path -Value $Headers -Encoding UTF8
+			Get-Item -Path $Path
+		}
+		return
+	}
 
 	if (-not $UserName) {
 		$UserName = (Get-Password -SavePassword -ApplicationName "NasuniPoshApi").UserName
@@ -104,106 +153,100 @@ function Import-NasuniNfsExport {
 		$Password = Resolve-PasswordString -UserName $UserName
 	}
 
-	$RequiredFields = "volume_guid", "filer_serial_number", "name", "path"
-	$BooleanFields = "readonly"
-
 	$ProgressStarted = $false
 
 	try {
-		$ExportList = Import-Csv $Path
-		$ImportedFields = ($ExportList | Get-Member -MemberType NoteProperty).Name
-
-		$ImportedFieldsHash = @{}
-		foreach ($Field in $ImportedFields) {
-			$ImportedFieldsHash[$Field] = $true
-		}
-
-		$BooleanFieldsHash = @{}
-		foreach ($Field in $BooleanFields) {
-			$BooleanFieldsHash[$Field] = $true
-		}
-
-		$MissingFields = New-Object System.Collections.Generic.List[string]
-
-		foreach ($Field in $RequiredFields) {
-			if (-not $ImportedFieldsHash.ContainsKey($Field)) {
-				$null = $MissingFields.Add($Field)
-			}
-		}
-
-		if ($MissingFields.Count -gt 0) {
-			$ErrorMsg = Format-ErrorMessage `
-				-Action "Import NFS export" `
-				-Context @{
-					path   = $Path
-					reason = "Missing fields: $($MissingFields -join ', ')"
-				}
-			Write-Error $ErrorMsg
+		$RowList = Import-Csv $Path
+		if (-not $RowList) {
 			return
 		}
+		$RowList = @($RowList)
 
-		$ImportedBooleanFields = $ImportedFields | Where-Object { $BooleanFieldsHash.ContainsKey($_) }
+		$ResolvedRows = New-Object System.Collections.Generic.List[PSCustomObject]
+		$CreateCount = 0
+		$UpdateCount = 0
+		$OmittedNames = New-Object System.Collections.Generic.List[string]
 
-		foreach ($Export in $ExportList) {
-			foreach ($Field in $RequiredFields) {
-				if ([string]($Export.$Field).Trim() -eq "") {
-					$ErrorMsg = Format-ErrorMessage `
-						-Action "Import NFS export" `
-						-Context @{
-							path   = $Path
-							reason = "Required field '$Field' is blank"
-						}
-					Write-Error $ErrorMsg
-					return
-				}
-			}
-			foreach ($Field in $ImportedBooleanFields) {
-				if ([string]($Export.$Field).Trim() -ne "") {
-					$Export.$Field = Convert-StringToBoolean $Export.$Field
-					if ($Export.$Field -ne $true -and $Export.$Field -ne $false) {
-						$ErrorMsg = Format-ErrorMessage `
-							-Action "Import NFS export" `
-							-Context @{
-								path   = $Path
-								reason = "Value '$($Export.$Field)' for field '$Field' is not a valid boolean"
-							}
-						Write-Error $ErrorMsg
-						return
+		$RowNumber = 0
+		foreach ($Export in $RowList) {
+			$RowNumber++
+			$Resolved = Resolve-ImportRow -Resource NfsExport -Row $Export
+			if ($Resolved.Mode -eq 'Error') {
+				$ErrorMsg = Format-ErrorMessage `
+					-Action "Import NFS export" `
+					-Context @{
+						path   = $Path
+						row    = $RowNumber
+						reason = $Resolved.ErrorReason
 					}
+				Write-Error $ErrorMsg
+				continue
+			}
+			if ($Resolved.Mode -eq 'Create') {
+				$CreateCount++
+			} else {
+				$UpdateCount++
+				foreach ($Name in @($Resolved.Omitted)) {
+					$OmittedNames.Add($Name)
 				}
 			}
+			$null = $ResolvedRows.Add(
+				(New-Object PSObject -Property @{
+					Row      = $Export
+					Resolved = $Resolved
+					Number   = $RowNumber
+				})
+			)
 		}
 
-		$NewExports = New-Object System.Collections.Generic.List[PSCustomObject]
-
-		foreach ($Export in $ExportList) {
-			$Parameters = [PSCustomObject]@{}
-
-			foreach ($Field in $Export.PSObject.Properties) {
-				if ("$($Field.Value)".Trim() -ne "") {
-					$Parameters | Add-Member -NotePropertyName $Field.Name -NotePropertyValue $Field.Value
-				}
+		if ($UpdateCount -gt 0 -or $OmittedNames.Count -gt 0) {
+			$DistinctOmitted = @($OmittedNames | Select-Object -Unique)
+			$OmitText = if ($DistinctOmitted.Count -gt 0) {
+				" Update rows omitted populated columns: " +
+				($DistinctOmitted -join ', ') + "."
+			} else {
+				""
 			}
-
-			$null = $NewExports.Add($Parameters)
+			Write-Warning (
+				"Import classified $CreateCount create row(s) and " +
+				"$UpdateCount update row(s).$OmitText"
+			)
 		}
 
+		$WorkItems = $ResolvedRows
 		if ($Interactive) {
-			$NewExports = $NewExports |
-				Out-GridView -Title "Import-NasuniNfsExport: Select Exports to Create" -OutputMode Multiple
-			$NewExports | Format-Table
+			Assert-ImportInteractiveSupport -Cmdlet $PSCmdlet
+			$PickerIndex = 0
+			$Picker = foreach ($Item in $ResolvedRows) {
+				$Item.Row | Add-Member -NotePropertyName '_import_mode' `
+					-NotePropertyValue $Item.Resolved.Mode -Force
+				$Item.Row | Add-Member -NotePropertyName '_import_row_index' `
+					-NotePropertyValue $PickerIndex -PassThru -Force
+				$PickerIndex++
+			}
+			$Selected = $Picker |
+				Out-GridView -Title "Import NFS export: Select rows" `
+				-OutputMode Multiple
+			$WorkItems = Select-ImportWorkItems `
+				-ResolvedRows $ResolvedRows -Selected $Selected
 		}
 
 		$Counter = 0
 		$SuccessCount = 0
 		$FailedCount = 0
-		$TotalCount = ($NewExports | Measure-Object).Count
+		$TotalCount = ($WorkItems | Measure-Object).Count
 
-		foreach ($Export in $NewExports) {
+		foreach ($Item in $WorkItems) {
 			$Counter++
+			$Export = $Item.Row
+			$Resolved = $Item.Resolved
+			$IsUpdate = $Resolved.Mode -eq 'Update'
+			$Verb = if ($IsUpdate) { 'Update' } else { 'Create' }
 
-			$PercentComplete = ($Counter / $TotalCount) * 100
-			$ActivityMessage = "Creating '$($Export.name)'"
+			$PercentComplete = if ($TotalCount -gt 0) {
+				($Counter / $TotalCount) * 100
+			} else { 0 }
+			$ActivityMessage = "$Verb '$($Export.name)'"
 			$StatusMessage = "Export $Counter of $TotalCount"
 			Write-Progress `
 				-Id $script:ProgressIds.ImportNfsExport `
@@ -212,41 +255,40 @@ function Import-NasuniNfsExport {
 				-PercentComplete $PercentComplete
 			$ProgressStarted = $true
 
-			$Parameters = @{}
-			foreach ($Property in $Export.PSObject.Properties) {
-				$Parameters[$Property.Name] = $Property.Value
+			$AllParams = @{}
+			foreach ($Key in $Resolved.Splat.Keys) {
+				$AllParams[$Key] = $Resolved.Splat[$Key]
 			}
+			$AllParams['NmcHostname'] = $NmcHostname
+			$AllParams['UserName'] = $UserName
+			$AllParams['Password'] = $Password
+			$AllParams['PassThru'] = $PassThru
+			$AllParams['Verify'] = $Verify
+			$AllParams['VerifyTimeoutSeconds'] = $VerifyTimeoutSeconds
+			$AllParams['ErrorAction'] = 'Stop'
 
-			$NewExportParams = @{
-				NmcHostname          = $NmcHostname
-				UserName             = $UserName
-				Password             = $Password
-				PassThru             = $PassThru
-				Verify               = $Verify
-				VerifyTimeoutSeconds = $VerifyTimeoutSeconds
-			}
-			$AllParams = $Parameters + $NewExportParams
 
 			Write-Verbose (
-				"Creating NFS export '$($Export.name)' on path " +
-				"'$($Export.path)' ($Counter of $TotalCount)"
+				"$Verb export '$($Export.name)' " +
+				"($Counter of $TotalCount)"
 			)
 			Write-Debug ($Export | Format-List | Out-String)
 
-			$WhatIfTarget = (
-				"NFS export $($Export.name) on volume " +
-				"$($Export.volume_guid), path $($Export.path)"
-			)
-			if (-not $PSCmdlet.ShouldProcess($WhatIfTarget, "Create")) {
+			$WhatIfTarget = "${Verb} $($Export.name)"
+			if (-not $PSCmdlet.ShouldProcess($WhatIfTarget, $Verb)) {
 				continue
 			}
 
 			try {
-				$NewExport = New-NasuniNfsExport @AllParams
+				if ($IsUpdate) {
+					$ResultObj = Set-NasuniNfsExport @AllParams
+				} else {
+					$ResultObj = New-NasuniNfsExport @AllParams
+				}
 				$SuccessCount++
 
 				if ($PassThru) {
-					Write-Output $NewExport
+					Write-Output $ResultObj
 				}
 			} catch {
 				$FailedCount++
@@ -258,7 +300,7 @@ function Import-NasuniNfsExport {
 					-Action "Import NFS export" `
 					-Context @{
 						name = $Export.name
-						row  = $Counter
+						row  = $Item.Number
 					} `
 					-Exception $_
 				Write-Error $ErrorMessage

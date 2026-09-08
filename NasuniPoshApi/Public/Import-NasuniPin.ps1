@@ -1,4 +1,4 @@
-function Import-NasuniPin {
+﻿function Import-NasuniPin {
 	<#
 	.SYNOPSIS
 		Imports a CSV file to bulk-configure pinned folders in a Nasuni Management
@@ -30,7 +30,12 @@ function Import-NasuniPin {
 
 	.PARAMETER Interactive
 		Presents an Out-GridView dialog so you can select which pins to create
-		before submission.
+		before submission. Requires the Out-GridView cmdlet in an
+		interactive Windows desktop PowerShell session (Windows PowerShell
+		5.1 or PowerShell 7 on Windows Desktop). Server Core, Nano Server,
+		and headless sessions are not supported. If Out-GridView is missing,
+		the command stops with a terminating error. Re-run without
+		-Interactive to import without a picker.
 
 	.PARAMETER Verify
 		Polls the message endpoint for each imported item until confirmed
@@ -163,9 +168,11 @@ function Import-NasuniPin {
 		}
 
 		if ($Interactive) {
+			Assert-ImportInteractiveSupport -Cmdlet $PSCmdlet
 			$NewPins = $NewPins |
 				Out-GridView -Title "Import-NasuniPin: Select Pins to Create" -OutputMode Multiple
-			$NewPins | Format-Table
+			Write-ImportInteractiveSelection -SelectedRows @($NewPins) `
+				-Count (@($NewPins).Count) -Label 'pin'
 		}
 
 		$Counter = 0
@@ -197,6 +204,7 @@ function Import-NasuniPin {
 				Password             = $Password
 				Verify               = $Verify
 				VerifyTimeoutSeconds = $VerifyTimeoutSeconds
+				ErrorAction          = 'Stop'
 			}
 			$AllParams = $Parameters + $SetPinParams
 

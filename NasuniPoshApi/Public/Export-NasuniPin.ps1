@@ -1,4 +1,4 @@
-function Export-NasuniPin {
+﻿function Export-NasuniPin {
 	<#
 	.SYNOPSIS
 		Exports Nasuni pinned folder information to CSV, XLSX, or
@@ -225,7 +225,7 @@ function Export-NasuniPin {
 
 	try {
 		$ExportStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-		Assert-NasuniPoshApiDataPath
+		Assert-PoshApiDataPath
 
 		if ($Format -eq 'CSV' -or $Format -eq 'All') {
 			$CsvPath = Resolve-ExportPath `

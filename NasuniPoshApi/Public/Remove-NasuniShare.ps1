@@ -1,4 +1,4 @@
-function Remove-NasuniShare {
+﻿function Remove-NasuniShare {
 	<#
 	.SYNOPSIS
 		Removes an existing share from a Nasuni volume via the

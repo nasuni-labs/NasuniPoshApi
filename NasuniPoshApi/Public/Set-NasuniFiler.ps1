@@ -1,4 +1,4 @@
-function Set-NasuniFiler {
+﻿function Set-NasuniFiler {
 	<#
 	.SYNOPSIS
 		Updates properties of a Nasuni Edge Appliance (NEA) via

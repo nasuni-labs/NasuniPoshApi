@@ -1,4 +1,4 @@
-function Initialize-ModuleState {
+﻿function Initialize-ModuleState {
 	<#
 	.SYNOPSIS
 		Initializes all script-scoped state variables.
@@ -40,6 +40,10 @@ function Initialize-ModuleState {
 			GflRetryWarnSec        = 30
 			DateUFormat            = "%Y-%m-%d %H.%M'%S(%Z)"
 			SyncTimingSampleCap    = 5000
+			HtmlResponseMarker     = 'The response was HTML, not JSON.'
+			InvalidHostnameReason  = (
+				'Value is not a valid host name or IP address'
+			)
 		}
 		Set-Variable -Name ModuleConstants -Scope Script -Option ReadOnly
 	}
@@ -73,7 +77,7 @@ function Initialize-ModuleState {
 
 	# --- Module data path ---
 	# Priority: $env:NASUNI_POSH_API_DATA_PATH > $env:LOCALAPPDATA\NasuniPoshApi
-	# Directory creation is deferred to first use (via Assert-NasuniPoshApiDataPath)
+	# Directory creation is deferred to first use (via Assert-PoshApiDataPath)
 
 	if ($null -eq $script:NasuniPoshApiDataPath) {
 		$script:NasuniPoshApiDataPath = if ($env:NASUNI_POSH_API_DATA_PATH) {

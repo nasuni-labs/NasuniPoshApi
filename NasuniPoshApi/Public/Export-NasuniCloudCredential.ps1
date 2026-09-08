@@ -1,4 +1,4 @@
-function Export-NasuniCloudCredential {
+﻿function Export-NasuniCloudCredential {
 	<#
 	.SYNOPSIS
 		Exports Nasuni cloud credential information to CSV, XLSX,
@@ -223,7 +223,7 @@ function Export-NasuniCloudCredential {
 
 	try {
 		$ExportStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-		Assert-NasuniPoshApiDataPath
+		Assert-PoshApiDataPath
 
 		if ($Format -eq 'CSV' -or $Format -eq 'All') {
 			$CsvPath = Resolve-ExportPath `

@@ -1,4 +1,4 @@
-function Import-NasuniAutoCache {
+﻿function Import-NasuniAutoCache {
 	<#
 	.SYNOPSIS
 		Imports a CSV file to bulk-enable auto-cache folders on Nasuni volumes.
@@ -28,7 +28,13 @@ function Import-NasuniAutoCache {
 
 	.PARAMETER Interactive
 		Presents an Out-GridView dialog so you can select which auto-cache
-		entries to create before submission.
+		entries to create before submission. Requires the Out-GridView
+		cmdlet in an interactive Windows desktop PowerShell session
+		(Windows PowerShell 5.1 or PowerShell 7 on Windows Desktop).
+		Server Core, Nano Server, and headless sessions are not
+		supported. If Out-GridView is missing, the command stops with a
+		terminating error. Re-run without -Interactive to import without
+		a picker.
 
 	.PARAMETER PassThru
 		Returns the API response object for each row.
@@ -167,9 +173,11 @@ function Import-NasuniAutoCache {
 		}
 
 		if ($Interactive) {
+			Assert-ImportInteractiveSupport -Cmdlet $PSCmdlet
 			$NewEntries = $NewEntries |
 				Out-GridView -Title "Import-NasuniAutoCache: Select Auto-Cache Entries to Create" -OutputMode Multiple
-			$NewEntries | Format-Table
+			Write-ImportInteractiveSelection -SelectedRows @($NewEntries) `
+				-Count (@($NewEntries).Count) -Label 'auto-cache entry'
 		}
 
 		$Counter = 0

@@ -1,4 +1,4 @@
-function Get-NasuniVolumeFilerSetting {
+﻿function Get-NasuniVolumeFilerSetting {
 	<#
 	.SYNOPSIS
 		Retrieves volume-NEA settings from the Nasuni Management

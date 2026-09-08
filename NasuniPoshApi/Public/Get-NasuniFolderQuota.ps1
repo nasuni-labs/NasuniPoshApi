@@ -1,4 +1,4 @@
-function Get-NasuniFolderQuota {
+﻿function Get-NasuniFolderQuota {
 	<#
 	.SYNOPSIS
 		Retrieves folder quota information from the Nasuni Management

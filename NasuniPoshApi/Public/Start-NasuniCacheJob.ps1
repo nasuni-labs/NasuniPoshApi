@@ -1,4 +1,4 @@
-function Start-NasuniCacheJob {
+﻿function Start-NasuniCacheJob {
 	<#
 	.SYNOPSIS
 		Starts a cache job to bring metadata or data and metadata into the

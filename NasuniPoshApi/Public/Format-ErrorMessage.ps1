@@ -47,7 +47,14 @@
 		This function is the single entry point for error formatting
 		in the module. It calls Get-RootErrorMessage to unwrap nested
 		exception chains and Get-ApiMessage to extract API
-		response body details.
+		response body details. HTML response bodies are omitted
+		or replaced so filer UI and generic HTTPS error pages
+		do not appear in user-facing errors. NMC operations
+		ask the caller to verify the host is a valid Nasuni
+		Management Console (NMC). A Nasuni Edge Appliance
+		(NEA) is not valid for those operations. Data API
+		operations ask the caller to verify the host is a
+		valid NEA.
 
 		Abbreviated context keys:
 		  volumeguid -> vol, filerserialnumber -> fil,
@@ -78,9 +85,16 @@
 
 		$RootError = ""
 
+		$ApiType = $null
+		if ($Context -and $Context['type']) {
+			$ApiType = [string]$Context['type']
+		}
+
 		if ($null -ne $Exception) {
 			try {
-				$RootError = Get-RootErrorMessage $Exception
+				$RootError = Get-RootErrorMessage `
+					-Exception $Exception `
+					-ApiType $ApiType
 			} catch {
 				Write-Debug (
 					"${FnName}: Get-RootErrorMessage " +
@@ -103,6 +117,77 @@
 
 			if ([string]::IsNullOrWhiteSpace($RootError)) {
 				$RootError = "Unknown error"
+			}
+
+			$HtmlMarker =
+				$script:ModuleConstants.HtmlResponseMarker
+			if (-not $HtmlMarker) {
+				$HtmlMarker =
+					'The response was HTML, not JSON.'
+			}
+			# Match with or without trailing period.
+			$HtmlMarkerPattern =
+				[regex]::Escape($HtmlMarker.TrimEnd('.'))
+
+			$HasHtmlBody = $false
+			if (Test-HtmlResponseBody $RootError) {
+				$HasHtmlBody = $true
+			} elseif ($RootError -match $HtmlMarkerPattern) {
+				$HasHtmlBody = $true
+			} else {
+				$DetailsMessage = Get-ErrorDetailsMessage $Exception
+				if (Test-HtmlResponseBody $DetailsMessage) {
+					$HasHtmlBody = $true
+				}
+			}
+
+			# Invoke-NasuniRestMethod copies ErrorDetails onto
+			# ApiResponseBody and rethrows the Exception. The
+			# caller's ErrorRecord often has empty ErrorDetails.
+			if (-not $HasHtmlBody) {
+				$CheckEx = $Exception
+				if ($Exception.PSObject.Properties['Exception'] -and
+					$Exception.Exception) {
+					$CheckEx = $Exception.Exception
+				}
+				while ($CheckEx) {
+					if ($CheckEx.PSObject.Properties[
+						'ApiResponseBody']) {
+						if (Test-HtmlResponseBody (
+							$CheckEx.ApiResponseBody)) {
+							$HasHtmlBody = $true
+						}
+						break
+					}
+					if ($CheckEx.PSObject.Properties[
+						'InnerException']) {
+						$CheckEx = $CheckEx.InnerException
+					} else {
+						break
+					}
+				}
+			}
+
+			if ($HasHtmlBody) {
+				$HtmlNotice =
+					Get-HtmlHostErrorMessage $ApiType
+				# Intentional: log type only, not HTML body text.
+				Write-Debug (
+					"${FnName}: Applying HTML host " +
+					"notice (type: $ApiType)."
+				)
+				$ReplaceEntirely = $false
+				if (Test-HtmlResponseBody $RootError) {
+					$ReplaceEntirely = $true
+				} elseif ($RootError -match $HtmlMarkerPattern) {
+					$ReplaceEntirely = $true
+				}
+				if ($ReplaceEntirely) {
+					$RootError = $HtmlNotice
+				} else {
+					$RootError =
+						"$RootError $HtmlNotice"
+				}
 			}
 		}
 
@@ -150,6 +235,11 @@
 
 						$DisplayValue = [string]$Value
 						$KeyLower = ([string]$Key).ToLower()
+						# type selects NMC vs DataAPI HTML
+						# wording; do not show it to callers.
+						if ($KeyLower -eq 'type') {
+							continue
+						}
 						if ($KeyLower -ne 'reason' -and
 							$DisplayValue.Length -gt 80) {
 							Write-Debug (
@@ -216,10 +306,17 @@
 		try {
 			if ($ApiMessage -and
 				-not [string]::IsNullOrWhiteSpace($ApiMessage)) {
-				$RootStr = [string]$RootError
-				if ($RootStr -notmatch '\(API Message:' -and
-					$RootStr -notmatch '\(API:') {
-					$ErrorMessage += " (API: $ApiMessage)"
+				if (Test-HtmlResponseBody $ApiMessage) {
+					Write-Debug (
+						"${FnName}: Omitting HTML API " +
+						"message (length $($ApiMessage.Length))."
+					)
+				} else {
+					$RootStr = [string]$RootError
+					if ($RootStr -notmatch '\(API Message:' -and
+						$RootStr -notmatch '\(API:') {
+						$ErrorMessage += " (API: $ApiMessage)"
+					}
 				}
 			}
 		} catch {

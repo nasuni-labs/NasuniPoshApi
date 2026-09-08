@@ -1,4 +1,4 @@
-function Set-NasuniAutoCache {
+﻿function Set-NasuniAutoCache {
 	<#
 	.SYNOPSIS
 		Enables auto-caching for a folder on a Nasuni volume and Edge Appliance.

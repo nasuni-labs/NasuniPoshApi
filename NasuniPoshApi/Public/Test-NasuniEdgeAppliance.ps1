@@ -92,6 +92,19 @@
 	)
 	
 	try {
+		if ($Hostname) { $Hostname = $Hostname.Trim() }
+
+		if (-not (Test-Hostname $Hostname)) {
+			$ErrorMessage = Format-ErrorMessage `
+				-Action "Test Edge Appliance" `
+				-Context @{
+					host   = $Hostname
+					reason = $script:ModuleConstants.InvalidHostnameReason
+				}
+			Write-Error $ErrorMessage
+			return
+		}
+
 		$Stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 		Write-Verbose "Testing Nasuni Edge Appliance connectivity for host: $Hostname"
 		

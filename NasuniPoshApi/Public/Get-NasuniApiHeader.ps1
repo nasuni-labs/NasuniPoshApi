@@ -1,4 +1,4 @@
-function Get-NasuniApiHeader {
+﻿function Get-NasuniApiHeader {
 	<#
 	.SYNOPSIS
 		Builds the HTTP authorization headers needed for Nasuni API calls.
