@@ -4,7 +4,7 @@ A PowerShell module that acts as an abstraction layer over the [Nasuni Managemen
 
 ## What you get
 
-- **80+ functions** covering every NMC API resource, from volumes and shares to Global File Lock and antivirus violations
+- **100+ functions** covering every NMC API resource, from volumes and shares to Global File Lock and antivirus violations
 - **Full create, read, update, and delete (CRUD) lifecycle** (`Get-`, `New-`, `Set-`, `Remove-`) for every resource the API supports
 - **Bulk import and export**: `Import-NasuniShare` reads a CSV and creates or updates shares. `Export-NasuniVolume` writes your environment to Excel (XLSX) with one command
 - **Pipeline integration**: output from `Get-NasuniShare` pipes directly into `Set-NasuniShare` or `Remove-NasuniShare` without manually extracting IDs
@@ -313,7 +313,7 @@ Get-Module NasuniPoshApi -ListAvailable
 
 ## Credential management
 
-The module uses token-based authentication against the NMC API. Credentials are cached locally using Windows Data Protection API (DPAPI) encryption. The cache is keyed by username, so you must pass `-UserName` on each call for the module to store or retrieve the password. You can omit `-Password` and let the cache supply it. The first time you use a given username, you are prompted for the password. Later calls with the same `-UserName` reuse the cached password. If you omit `-UserName`, you are prompted for username and password on every call.
+The module uses token-based authentication against the NMC API. Credentials are cached locally using Windows Data Protection API (DPAPI) encryption. The cache is keyed by username, so you must pass `-UserName` on each call for the module to store or retrieve the password. You can omit `-Password` and let the cache supply it. The first time you use a given username, you are prompted for the password. Later calls with the same `-UserName` reuse the cached password. If you omit `-UserName`, you are prompted for username and password on every call. The broker password on an audit destination, and the passphrase on an encryption-key upload, are not stored in this cache. Pass each one on the call that needs it.
 
 If you ever need to clear a saved credential (e.g., after a password change):
 
@@ -441,7 +441,9 @@ Get-NasuniShare -NmcHostname $nmc -VolumeGuid $vol -First 5
 
 ## Function reference
 
-The module exports 80+ functions organized by resource type: Volumes, Shares, NFS Exports, Global File Lock, Folder Quotas, Pinning, Auto-Cache, Blocked Clients, Antivirus Violations, Cloud Credentials, Volume-NEA Settings, File Operations, Edge Appliances, Volume Reports, and Utilities.
+The module exports 100+ functions organized by resource type: Volumes, Shares, NFS Exports, NFS host options, Global File Lock, Folder Quotas, Pinning, Auto-Cache, Blocked Clients, Blocked sources, Antivirus Violations, Cloud Credentials, Volume-NEA Settings, File Operations, Snapshots, SMB and FTP sessions, Audit destinations, Encryption keys, Edge Appliances, Volume Reports, and Utilities.
+
+A blocked source user name is sent as `DOMAIN\user`. A bare name can return HTTP 405.
 
 Every function has full create, read, update, and delete (CRUD) lifecycle coverage (`Get-`, `New-`, `Set-`, `Remove-`) where the API supports it, plus `Import-` for bulk CSV creation and `Export-` for inventory dumps to CSV or XLSX. The NMC API does not support volume deletion, so there is no `Remove-NasuniVolume` function. Volumes must be removed through the NMC web UI.
 
@@ -458,6 +460,14 @@ Get-NasuniNotification -NmcHostname $nmc -Unacknowledged
 
 # Failed messages (share/volume/export operations that didn't sync)
 Get-NasuniMessage -NmcHostname $nmc -Status failure
+
+# Clear those failed messages. Pending messages are left in place.
+Get-NasuniMessage -NmcHostname $nmc -Status failure |
+    Remove-NasuniMessage -NmcHostname $nmc -Confirm:$false
+
+# Start a snapshot, or learn that one is already running
+$State = Start-NasuniSnapshot -NmcHostname $nmc `
+    -VolumeGuid $vol -FilerSerialNumber $serial
 
 # Messages for a specific filer since a known-good time
 Get-NasuniMessage -NmcHostname $nmc -FilerSerialNumber $serial `
@@ -520,10 +530,6 @@ Clear-NasuniPoshApiTokenCache
 ### Rate limit errors
 
 If you see 429 errors despite built-in throttling, another client may be consuming API capacity. The module retries automatically, but sustained 429 errors may require reducing concurrent API consumers.
-
-## Known issues
-
-- `Get-NasuniPathInfo` may fail to return data for subfolders whose names contain spaces, parentheses, hash, ampersand, or other special characters. Under investigation.
 
 ## Support
 

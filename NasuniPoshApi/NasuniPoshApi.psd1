@@ -13,7 +13,7 @@
 RootModule = 'NasuniPoshApi.psm1'
 
 # Version number of this module.
-ModuleVersion = '2026.09.02'
+ModuleVersion = '2026.09.30'
 
 # Supported PSEditions
 # CompatiblePSEditions = @()
@@ -101,6 +101,21 @@ FunctionsToExport = 'Get-NasuniShare', 'Get-NasuniVolume', 'Get-NasuniFiler',
                'Export-NasuniVolumeFilerSetting',
                'Get-NasuniFilerHealth', 'Export-NasuniFilerHealth',
                'Get-NasuniNotification', 'Get-NasuniMessage',
+               'Remove-NasuniMessage',
+               'Get-NasuniSnapshot', 'Start-NasuniSnapshot',
+               'Get-NasuniKnownPath', 'New-NasuniDirectory',
+               'Get-NasuniAmqpDestination', 'New-NasuniAmqpDestination',
+               'Set-NasuniAmqpDestination', 'Remove-NasuniAmqpDestination',
+               'Get-NasuniCifsClient', 'Get-NasuniCifsLock',
+               'Get-NasuniFtpClient', 'Get-NasuniFtpDirectory',
+               'Get-NasuniEncryptionKey', 'New-NasuniEncryptionKey',
+               'Get-NasuniBlockedIpAddress', 'New-NasuniBlockedIpAddress',
+               'Remove-NasuniBlockedIpAddress',
+               'Get-NasuniBlockedUsername', 'New-NasuniBlockedUsername',
+               'Remove-NasuniBlockedUsername',
+               'Get-NasuniNfsHostOption', 'New-NasuniNfsHostOption',
+               'Set-NasuniNfsHostOption', 'Remove-NasuniNfsHostOption',
+               'Get-NasuniVolumeConnection', 'Disconnect-NasuniApi',
                'Import-NasuniPin', 'Export-NasuniPin',
                'Start-NasuniCacheJob', 'Get-NasuniApiToken',
                'Clear-NasuniPoshApiTokenCache', 'Get-NasuniApiHeader',

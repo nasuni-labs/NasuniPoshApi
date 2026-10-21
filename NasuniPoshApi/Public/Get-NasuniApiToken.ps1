@@ -343,11 +343,25 @@
 		}
 	} catch {
 		Write-Debug "$($MyInvocation.MyCommand.Name): An error has occurred: $($_.Exception.Message)"
+		$StatusCode = Get-ErrorHttpStatusCode $_
 		$ErrorMessage = Format-ErrorMessage `
 			-Action "Get token" `
 			-Context @{ user = $UserName; host = $Hostname; type = $Type } `
 			-Exception $_
-		Write-Error $ErrorMessage
+		# Write-Error with a string drops the web exception. Keep
+		# the HTTP status on the new exception so token retry can
+		# require status 429.
+		if ($null -ne $StatusCode) {
+			$Wrapped = New-Object System.Exception($ErrorMessage)
+			$Wrapped |
+				Add-Member -NotePropertyName HttpStatusCode `
+				-NotePropertyValue $StatusCode -Force
+			Write-Error -Exception $Wrapped -Message $ErrorMessage `
+				-ErrorId NasuniApiTokenError `
+				-Category ConnectionError
+		} else {
+			Write-Error $ErrorMessage
+		}
 		return
 	}
 }

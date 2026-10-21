@@ -99,12 +99,13 @@
 			} catch {
 				$TokenRetry++
 				$TokenErrMsg = $_.Exception.Message
+				$StatusCode = Get-ErrorHttpStatusCode $_
+				$WaitSeconds = Get-ThrottleWaitSeconds `
+					-Message $TokenErrMsg
 
 				if ($TokenRetry -le $MaxTokenRetries -and
-					$TokenErrMsg -match
-					'Expected available in (\d+\.?\d*)\s*seconds') {
-					$WaitSeconds = [math]::Ceiling(
-						[double]$Matches[1])
+					$StatusCode -eq 429 -and
+					$null -ne $WaitSeconds) {
 					$Margin =
 						$script:ModuleConstants.ThrottleRetryMarginSec
 					$TotalWait = $WaitSeconds + $Margin

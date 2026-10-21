@@ -550,12 +550,27 @@
 
 		$PathInfoParams = @{
 			UserName            = $UserName
+			Password            = $Password
 			NmcHostname         = $NmcHostname
 			Volume_Guid         = $VolumeFilerGuid
 			Filer_Serial_Number = $FilerSerial
 			Path                = $ThisPath
+			ErrorAction         = 'Stop'
 		}
-		$Result = Get-NasuniPathInfo @PathInfoParams
+		try {
+			$Result = Get-NasuniPathInfo @PathInfoParams
+		} catch {
+			$RootMessage = Get-RootErrorMessage $_
+			if (-not $RootMessage) {
+				$RootMessage = "Path info failed for path '$ThisPath'"
+			}
+			$ErrorText = "Volume '${VolumeName}': $RootMessage"
+			Write-Warning $ErrorText
+			Write-Output (New-SubfolderReportObject `
+				-VolumeName $VolumeName -VolumeGuid $VolumeGuid `
+				-Path $ThisPath -ScanMode $ScanMode -ErrorText $ErrorText)
+			continue
+		}
 
 		$Bytes = $Result.size
 

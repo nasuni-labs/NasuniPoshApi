@@ -2,6 +2,61 @@
 
 All notable changes to NasuniPoshApi will be documented in this file.
 
+## [2026.09.30] - Throttle retry, path-info errors, and remaining NMC operations
+
+### Summary
+
+Token acquisition retries when the NMC states a one-second wait.
+A volume report records one folder path-info failure and continues,
+and a report with a single volume completes. `Get-NasuniPathInfo`
+returns data for paths that contain special characters.
+You can also clear a failed message, start a snapshot and see when
+one is already running, sign out of the API, and script SMB and FTP
+sessions, NFS host options, blocked sources, audit destinations,
+encryption keys, known paths, and directory creation.
+
+### New functions for NMC operations
+
+- `Remove-NasuniMessage` clears a failed or finished NMC message. A message that is still pending stays. Clearing a message does not retry the original change.
+- `Get-NasuniSnapshot` lists snapshot status for every volume, one volume, or one volume on one Edge Appliance.
+- `Start-NasuniSnapshot` starts a snapshot for a volume on one Edge Appliance. If a snapshot is already running, the command tells you instead of stopping the script.
+- `Disconnect-NasuniApi` signs out of the NMC API and does not prompt before the sign-out. The cached sign-in for that console is dropped only after the NMC accepts the logout. `-WhatIf` and `-Confirm` still apply.
+- `Get-NasuniCifsClient` lists SMB sessions connected to Edge Appliances.
+- `Get-NasuniCifsLock` lists the SMB file locks those sessions hold.
+- `Get-NasuniFtpClient` lists FTP sessions connected to Edge Appliances.
+- `Get-NasuniFtpDirectory` lists FTP directories published on volumes.
+- `Get-NasuniVolumeConnection` lists which Edge Appliances are connected to each volume.
+- `Get-NasuniNfsHostOption` lists NFS host options on an export.
+- `New-NasuniNfsHostOption` adds an NFS host option without editing the export itself.
+- `Set-NasuniNfsHostOption` updates one NFS host option. A blank `-SecOptions` leaves the security list unchanged. `#CLEAR` removes it.
+- `Remove-NasuniNfsHostOption` removes one NFS host option. The export remains.
+- `Get-NasuniBlockedIpAddress` lists source IP addresses an appliance refuses. This list is separate from blocked clients.
+- `New-NasuniBlockedIpAddress` blocks a source IP address. It does not prompt before the block.
+- `Remove-NasuniBlockedIpAddress` unblocks a source IP address.
+- `Get-NasuniBlockedUsername` lists source user names an appliance refuses.
+- `New-NasuniBlockedUsername` blocks a source user name and does not prompt before the block. Send `DOMAIN\user`. A bare name can return HTTP 405.
+- `Remove-NasuniBlockedUsername` unblocks a source user name.
+- `Get-NasuniAmqpDestination` lists AMQP audit destinations. Passwords and certificates are not shown.
+- `New-NasuniAmqpDestination` registers an audit destination. The console sign-in is separate from the broker user name and password. Pass the broker password on each call. It is not saved in the credential cache. Omit headers to send an empty header object.
+- `Set-NasuniAmqpDestination` updates one audit destination and does not rename it. Pass the broker password on each call. It is not saved in the credential cache. A listed destination can be piped in, including its headers.
+- `Remove-NasuniAmqpDestination` removes an audit destination.
+- `Get-NasuniEncryptionKey` lists encryption-key records without the key material.
+- `New-NasuniEncryptionKey` uploads armored key text. A value without a PGP armor line is rejected. Pass a passphrase on each upload that needs one. It is not saved in the credential cache. The passphrase and key file are not shown.
+- `Get-NasuniKnownPath` lists paths the NMC already knows. It does not refresh a path.
+- `New-NasuniDirectory` creates a directory on an NTFS-compatible volume. A path without a leading slash is sent with one.
+
+### Error handling
+
+- API calls, including token requests, wait and retry when the NMC answers HTTP 429 with `Expected available in 1.0 second` or `2.0 seconds`.
+- `Get-NasuniPathInfo` names the path and volume GUID when a path refresh exceeds 15 seconds. A refresh whose message status is `failure` stops immediately and includes the API error description and the elapsed milliseconds. At the 15-second cap the function reads that same stat message once and includes its status, code, and error description in the timeout error. That cap does not add another 5-second wait. A web-request timeout still waits 5 seconds.
+- `Get-NasuniVolumeReport` keeps going when one folder path-info call fails. The warning and the subfolder Error value name the volume and the path.
+- `Get-NasuniVolumeReport` completes when the report covers a single volume. On Windows PowerShell 5.1 the report no longer stops with "Attempted to divide by zero" while it updates progress.
+- A paged list that repeats an item names that item and the page URL, then reads the list again.
+
+### Path encoding
+
+- Fixed an issue with `Get-NasuniPathInfo` for paths that contain special characters. Spaces, parentheses, `#`, `&`, and `$` return path info.
+
 ## [2026.09.02] - Invalid NMC hostname
 
 ### Summary

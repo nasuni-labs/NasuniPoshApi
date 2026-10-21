@@ -11,7 +11,8 @@
 		stopwatches so the next request does not add unnecessary delay.
 
 		Wait time is extracted in priority order:
-		1. Response body regex: "Expected available in N seconds"
+		1. Response body regex: "Expected available in N second" or
+		   "N seconds"
 		2. Retry-After response header
 		3. Default fallback of 30 seconds
 
@@ -49,14 +50,7 @@
 
 	#region Detect HTTP 429
 
-	$StatusCode = $null
-	try {
-		if ($ErrorRecord.Exception.Response) {
-			$StatusCode = [int]$ErrorRecord.Exception.Response.StatusCode
-		}
-	} catch {
-		Write-Debug "${FnName}: Could not read HTTP status code."
-	}
+	$StatusCode = Get-ErrorHttpStatusCode $ErrorRecord
 
 	if ($StatusCode -ne 429) {
 		return $false
@@ -68,7 +62,7 @@
 
 	$WaitSeconds = $null
 
-	# Try response body: "Expected available in N seconds"
+	# Try response body: "Expected available in N second(s)"
 	try {
 		$Body = Get-ErrorDetailsMessage $ErrorRecord
 		if (-not $Body -and $ErrorRecord.Exception.Response) {
@@ -81,12 +75,12 @@
 			}
 		}
 
-		if ($Body -match
-			'Expected available in (\d+\.?\d*)\s*seconds') {
-			$WaitSeconds = [math]::Ceiling([double]$Matches[1])
+		$BodyWait = Get-ThrottleWaitSeconds -Message $Body
+		if ($null -ne $BodyWait) {
+			$WaitSeconds = $BodyWait
 			Write-Debug (
 				"${FnName}: API body requested " +
-				"$($Matches[1]) second(s)"
+				"$BodyWait second(s)"
 			)
 		}
 	} catch {

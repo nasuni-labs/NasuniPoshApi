@@ -52,7 +52,14 @@
 		automatically.
 
 	.PARAMETER Body
-		Request body (JSON string for NMC, dictionary for DataAPI).
+		Request body. JSON text for a normal NMC call, or a
+		dictionary for DataAPI. A multipart upload passes the
+		form text here and sets ContentType to match.
+
+	.PARAMETER ContentType
+		Replaces the JSON content type for this request.
+		New-NasuniEncryptionKey uses multipart/form-data.
+		Other calls leave this unset.
 
 	.PARAMETER MaxItems
 		Maximum number of items to collect during pagination. When
@@ -123,6 +130,8 @@
 		$Headers,
 
 		$Body,
+
+		[string]$ContentType,
 
 		[int]$MaxItems = 0,
 
@@ -236,14 +245,28 @@
 				"Content-Type" = "application/json"
 			}
 		}
+
+		if ($ContentType -and $Headers) {
+			$Headers['Content-Type'] = [string]$ContentType
+		}
 		
 		Write-ApiTrace -Headers $Headers -Body $Body
+
+		# Windows PowerShell appends charset=utf-8 when the
+		# body is a string. Send a multipart form as UTF-8
+		# bytes so the boundary stays the content type.
+		$RequestBody = $Body
+		if ($ContentType -like 'multipart/form-data*' -and
+			$Body -is [string]) {
+			$RequestBody =
+				[System.Text.Encoding]::UTF8.GetBytes($Body)
+		}
 		
 		$RestParams = @{
 			Uri         = $Uri
 			Method      = $Method
 			Headers     = $Headers
-			Body        = $Body
+			Body        = $RequestBody
 			Verbose     = $false
 			ErrorAction = 'SilentlyContinue'
 		}
@@ -290,6 +313,9 @@
 					Clear-NasuniPoshApiTokenCache `
 						-Hostname $Hostname -Type $Type
 					$Headers = Get-NasuniApiHeader @HeaderParams
+					if ($ContentType) {
+						$Headers['Content-Type'] = [string]$ContentType
+					}
 					$RestParams['Headers'] = $Headers
 					$TokenRefreshed = $true
 					continue
@@ -486,6 +512,7 @@
 			($Response.next -or $HasMoreItems)) {
 			$DedupMaxRetries = 3
 			$DuplicateDetected = $false
+			$DuplicateId = $null
 			$OriginalUri = $Uri
 
 			:pagination for (
@@ -498,6 +525,7 @@
 				$SeenIds =
 					New-Object 'System.Collections.Generic.HashSet[string]'
 				$DuplicateDetected = $false
+				$DuplicateId = $null
 
 				if ($Response.items) {
 					foreach ($Item in $Response.items) {
@@ -665,6 +693,7 @@
 									[string]$Item.id
 								)) {
 								$DuplicateDetected = $true
+								$DuplicateId = [string]$Item.id
 								break
 							}
 							$null = $AllItems.Add($Item)
@@ -711,9 +740,10 @@
 
 				if ($DedupAttempt -lt $DedupMaxRetries) {
 					Write-Warning (
-						"Duplicate item detected during " +
-						"pagination (attempt $DedupAttempt " +
-						"of $DedupMaxRetries). Restarting."
+						"Duplicate item '$DuplicateId' detected " +
+						"during pagination (attempt $DedupAttempt " +
+						"of $DedupMaxRetries). Restarting. " +
+						"URL: $($RestParams['Uri'])"
 					)
 					$RestParams['Uri'] = $OriginalUri
 					$RestCallError = $null
@@ -745,8 +775,9 @@
 
 			if ($DuplicateDetected) {
 				throw (New-Object System.Exception(
-					"Duplicate items detected after " +
-					"$DedupMaxRetries attempts."))
+					"Duplicate item '$DuplicateId' detected after " +
+					"$DedupMaxRetries attempts. " +
+					"URL: $($RestParams['Uri'])"))
 			}
 
 			if ($MaxItems -gt 0 -and

@@ -344,7 +344,7 @@
 			-Limit $PageSize
 		Write-Debug "NEAs Get time: $($Stopwatch.Elapsed)"
 			
-		$VolumeCount = $AllVolumes.Count
+		$VolumeCount = @($AllVolumes).Count
 
 		Write-HostMessage "Processing $VolumeCount volumes..." -Tags 'NasuniVolumeReport'
 		

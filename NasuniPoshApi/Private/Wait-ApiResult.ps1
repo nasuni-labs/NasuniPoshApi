@@ -135,6 +135,11 @@
 
 	$FnName = $MyInvocation.MyCommand.Name
 
+	# Follow the link the NMC returned. Rebuilding it, or
+	# requiring its host to match the caller host, treats an
+	# IP and a hostname as different appliances and drops the
+	# status read. The NMC already holds the credential from
+	# sign-in.
 	$MessageUrl = $Response.message.links.self.href
 	if (-not $MessageUrl) {
 		Write-Debug (

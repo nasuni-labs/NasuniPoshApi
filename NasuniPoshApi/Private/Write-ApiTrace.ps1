@@ -11,8 +11,12 @@
 		masking:
 
 		- Authorization header values (Token and Basic schemes)
-		- Password values in JSON string bodies ("password": "...")
-		- Password values in dictionary bodies (key "password")
+		- Password, passphrase, key file, and CA certificate
+		  values in JSON string bodies
+		- Password, passphrase, key file, and CA certificate
+		  values in multipart form bodies
+		- Password, passphrase, key file, and CA certificate
+		  values in dictionary bodies
 		- Token values in JSON responses ("token": "...")
 
 		Output is gated by $script:NasuniPoshApiTraceEnabled, controlled
@@ -66,6 +70,16 @@
 
 	$MaskPassword = '********'
 	$MaskToken    = '************************************'
+	# An escaped quote stays inside the value. A blank value
+	# stays blank. A missing closing quote masks through the
+	# end of the text.
+	$JsonSecretPattern = (
+		'("(?:password|passphrase|key_file|ca_cert)"\s*:\s*")' +
+		'(?:\\.|[^"])+("|$)'
+	)
+	$JsonTokenPattern = (
+		'("(?:token)"\s*:\s*")(?:\\.|[^"])+("|$)'
+	)
 
 	if ($Headers) {
 		Write-HostMessage "Headers:" -ForegroundColor DarkCyan -Tags 'NasuniPoshApiTrace'
@@ -88,20 +102,54 @@
 
 		if ($Body -is [string]) {
 			$CleanBody = $Body
-			if ($CleanBody -match '"password":\s*"(?<Password>.+)"') {
-				$PasswordString = [regex]::Escape($Matches.Password)
-				$CleanBody = $CleanBody -replace $PasswordString, $MaskPassword
+			# The first line is the boundary. It may contain
+			# hyphens and other punctuation.
+			if ($CleanBody -match '(?m)^--([^\r\n]+)') {
+				$Boundary = $Matches[1]
+				$Delimiter = '--' + $Boundary
+				$Pieces = [regex]::Split(
+					$CleanBody, [regex]::Escape($Delimiter))
+				for ($Index = 0; $Index -lt $Pieces.Count; $Index++) {
+					$Piece = $Pieces[$Index]
+					$NameMatch = [regex]::Match(
+						$Piece,
+						'name="(password|passphrase|key_file|ca_cert)"')
+					if (-not $NameMatch.Success) { continue }
+					$Sep = "`r`n`r`n"
+					$Blank = $Piece.IndexOf($Sep)
+					if ($Blank -lt 0) {
+						$Sep = "`n`n"
+						$Blank = $Piece.IndexOf($Sep)
+					}
+					if ($Blank -lt 0) {
+						$Pieces[$Index] = $MaskPassword
+						continue
+					}
+					$Head = $Piece.Substring(0, $Blank + $Sep.Length)
+					$Tail = $Piece.Substring($Blank + $Sep.Length)
+					$Suffix = ''
+					if ($Tail.EndsWith("`r`n")) {
+						$Suffix = "`r`n"
+					} elseif ($Tail.EndsWith("`n")) {
+						$Suffix = "`n"
+					}
+					$Pieces[$Index] = $Head + $MaskPassword + $Suffix
+				}
+				$CleanBody = [string]::Join($Delimiter, $Pieces)
 			}
-			if ($CleanBody -match '"token":\s*"(?<Token>.+)"') {
-				$TokenString = [regex]::Escape($Matches.Token)
-				$CleanBody = $CleanBody -replace $TokenString, $MaskToken
-			}
+			$CleanBody = $CleanBody -replace `
+				$JsonSecretPattern, "`$1$MaskPassword`$2"
+			$CleanBody = $CleanBody -replace `
+				$JsonTokenPattern, "`$1$MaskToken`$2"
 			Write-HostMessage $CleanBody -ForegroundColor DarkCyan -Tags 'NasuniPoshApiTrace'
 		} else {
 			$BodyCopy = New-Object `
 				"System.Collections.Generic.Dictionary[[String],[String]]"($Body)
-			if ($BodyCopy.ContainsKey("password")) {
-				$BodyCopy["password"] = $MaskPassword
+			foreach ($SecretKey in @(
+				'password', 'passphrase', 'key_file', 'ca_cert')) {
+				if ($BodyCopy.ContainsKey($SecretKey)) {
+					$BodyCopy[$SecretKey] = $MaskPassword
+				}
 			}
 			if ($BodyCopy.ContainsKey("token")) {
 				$BodyCopy["token"] = $MaskToken
@@ -115,9 +163,9 @@
 
 		$ResponseJson = $Response | ConvertTo-Json
 		$ResponseJson = $ResponseJson -replace `
-			'("(?:token)":\s*")[^"]+(")', "`$1$MaskToken`$2"
+			$JsonTokenPattern, "`$1$MaskToken`$2"
 		$ResponseJson = $ResponseJson -replace `
-			'("(?:password)":\s*")[^"]+(")', "`$1$MaskPassword`$2"
+			$JsonSecretPattern, "`$1$MaskPassword`$2"
 		Write-HostMessage $ResponseJson -ForegroundColor DarkCyan -Tags 'NasuniPoshApiTrace'
 	}
 
@@ -162,9 +210,9 @@
 
 		if ($ErrBody) {
 			$ErrBody = $ErrBody -replace `
-				'("(?:token)":\s*")[^"]+(")', "`$1$MaskToken`$2"
+				$JsonTokenPattern, "`$1$MaskToken`$2"
 			$ErrBody = $ErrBody -replace `
-				'("(?:password)":\s*")[^"]+(")', "`$1$MaskPassword`$2"
+				$JsonSecretPattern, "`$1$MaskPassword`$2"
 			Write-HostMessage $ErrBody `
 				-ForegroundColor DarkCyan -Tags 'NasuniPoshApiTrace'
 		} else {
